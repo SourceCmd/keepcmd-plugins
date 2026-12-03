@@ -38,6 +38,7 @@ copy its slug, and install it. There is no `keepcmd plugin search` yet.
 | `verge_labs/home_assistant_music_assistant` | Music Assistant | API key | Play music by name on any speaker Home Assistant drives, per-room volume, grouping, move music between rooms. |
 | `verge_labs/github` | GitHub | API key | Read and write GitHub issues, pull requests, files, and commits. |
 | `verge_labs/club_automation` | Club Automation courts | Email and password (session sign-in) | Find open courts, book and cancel at a club whose member portal runs on Club Automation. Needs a keep with session sign-in (manifest schema 3). |
+| `verge_labs/nixplay` | Nixplay frames | Username and password (session sign-in) | Your Nixplay frames, playlists and albums; put playlists on frames, and send photos to friends' frames (a grandparent's). Nixplay's unofficial web API. Needs manifest schema 3. |
 
 ### Three ways to play music
 
@@ -154,7 +155,7 @@ manifest is written in. Schema 3 adds two optional things: a top-level
 a cookie (the keep holds the session; the agent never sees the password or
 the cookie), and a per-verb `effect:` — `read`, `change` or `send` — which
 the rules view, the approval ask and taint handling all read (a verb without
-one counts as `change`). No plugin in this catalog uses schema 3 yet; the
+one counts as `change`). Club Automation and Nixplay use schema 3; the
 format is specified in the Source Cmd repo
 (`docs/20261030-plugin-session-sign-in-design.md`).
 
