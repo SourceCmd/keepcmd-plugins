@@ -10,7 +10,7 @@ description: |
   session, and your agent never sees either. Nixplay has no public API: this
   uses the one its own web app uses, and may need an update when Nixplay
   changes it.
-version: 0.2.1
+version: 0.2.2
 # Session sign-in (D-415) needs manifest_schema 3; photo uploads (a file
 # argument, chained steps and upload_hosts, D-453) need 4. Older keeps
 # refuse it.
@@ -171,9 +171,10 @@ verbs:
   - name: list_albums
     description: |
       Your albums, where photos are stored (a playlist only points at
-      them): id, title, photo_count. kind "email" (the default) holds your
-      uploads ("My Uploads") and what friends sent you, one album each;
-      kind "web" holds albums made on the web.
+      them): id, title, photo_count. With no args you get kind "email":
+      your uploads (the album titled "My Uploads") and what friends sent
+      you, one album each. kind "web" holds albums made on the web. kind
+      takes only "email" or "web", never an album's title.
     effect: read
     grant_categories: [read]
     args:

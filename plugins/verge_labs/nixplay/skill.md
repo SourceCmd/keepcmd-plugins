@@ -52,7 +52,7 @@ for approval, until you've run it.
 | `list_friends` | Nixplay friends: `username`, `fullName`, `type` | no |
 | `list_playlists` | playlists: `id`, `name`, `picture_count`, `on_frames` | no |
 | `playlist_slides` | a page of a playlist's slides (`playlist_id`, `size`, `offset`) | no |
-| `list_albums` | albums (`kind`: `email`, the default, or `web`) | no |
+| `list_albums` | albums; no args for your uploads and friends' albums (`kind` takes only `email`, the default, or `web`) | no |
 | `album_photos` | a page of an album's photos (`album_id`, `page`, `limit`) | no |
 | `upload_photo_to_playlist` | uploads a photo file from your folder straight into a playlist, one ask; answers its `picture_id` | **yes** |
 | `upload_photo` | uploads a photo file into an album (`My Uploads`); answers its `picture_id` | **yes** |
@@ -136,10 +136,11 @@ upload verbs take as `photo`: as written, relative to your folder.
 1. Which photo: the one the person who tagged you just shared. If they
    shared several and said "these", do each; if it's unclear which, ask.
 2. Who: the friend's `username` (above).
-3. The photo is stored in your owner's `My Uploads` album: its `id` is
-   in `list_albums` (kind `email`, the album titled `My Uploads`). Keep
-   that id in your notes; look it up again if a call says the album isn't
-   there. Never make an album for photos from the chat.
+3. The photo is stored in your owner's `My Uploads` album. Its id: take
+   it from your notes; if it isn't there, run `list_albums` with no args
+   and take the `id` of the entry whose `title` is `My Uploads`, then
+   write it in your notes. Look it up again only if a call says the album
+   isn't there. Never make an album for photos from the chat.
 4. Upload and send in one go, one ask:
    ```
    keepcmd resource invoke <connection> send_photo_to_friends '{"summary":"Send the photo Sam just shared to Nana Rose","photo":"chat-files/3f9c2a1b7d40/8e1f-IMG_2041.jpg","album_id":123456,"friends":"[\"nana@example.com\"]"}'
@@ -154,7 +155,8 @@ frame"): upload it straight into a playlist that frame shows, one ask.
    `list_playlists` for their names. Use the playlist your notes say new
    photos go in. Otherwise, if the frame shows one playlist of type
    `normal`, that one (skip `favourite` ones); if it shows several, ask
-   which, once, and note it.
+   which, once. Either way, write the frame's name and that playlist's
+   name and id in your notes, so next time it's no lookups.
 2. Upload into it:
    ```
    keepcmd resource invoke <connection> upload_photo_to_playlist '{"summary":"Put the photo Sam just shared on the living room frame","photo":"chat-files/3f9c2a1b7d40/8e1f-IMG_2041.jpg","playlist_id":3456789,"uploads_album_id":123456}'
