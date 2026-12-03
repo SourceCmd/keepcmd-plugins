@@ -130,14 +130,31 @@ def validate_verbs(slug, manifest):
             sys.exit("%s: duplicate verb name %r" % (slug, name))
         seen.add(name)
 
+        # A verb is one request (http:) or, from manifest_schema 4 (D-453),
+        # a chain of 2 to 5 (steps:). The keep's own parser checks the rest
+        # when the catalog is published.
         http = verb.get("http")
-        if http is None:
-            sys.exit("%s: verb %r has no http: block. Only declarative plugins "
-                     "may be published here." % (slug, name))
-        if not http.get("method"):
-            sys.exit("%s: verb %r is missing http.method" % (slug, name))
-        if not http.get("url"):
-            sys.exit("%s: verb %r is missing http.url" % (slug, name))
+        steps = verb.get("steps")
+        if http is not None and steps is not None:
+            sys.exit("%s: verb %r has both http: and steps:" % (slug, name))
+        if steps is not None:
+            if int(manifest.get("manifest_schema") or 0) < 4:
+                sys.exit("%s: verb %r uses steps:, which needs manifest_schema 4"
+                         % (slug, name))
+            if not isinstance(steps, list) or not 2 <= len(steps) <= 5:
+                sys.exit("%s: verb %r needs 2 to 5 steps" % (slug, name))
+            requests = steps
+        elif http is not None:
+            requests = [http]
+        else:
+            sys.exit("%s: verb %r has no http: or steps: block. Only declarative "
+                     "plugins may be published here." % (slug, name))
+        for req in requests:
+            what = "step %r" % req.get("name") if steps is not None else "http"
+            if not req.get("method"):
+                sys.exit("%s: verb %r %s is missing its method" % (slug, name, what))
+            if not req.get("url"):
+                sys.exit("%s: verb %r %s is missing its url" % (slug, name, what))
 
 
 def check_skill_coverage(slug, manifest, plugin_dir):
