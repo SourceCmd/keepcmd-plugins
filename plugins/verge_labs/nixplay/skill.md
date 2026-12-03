@@ -29,6 +29,8 @@ for approval, until you've run it.
 ## How Nixplay is put together
 
 - A **photo** lives in an **album**. Its `id` (a number) is its picture id.
+  Uploads go in your owner's **"My Uploads"** album, as Nixplay's own app
+  puts them: never make an album for them.
 - A **playlist** is an ordered list pointing at photos. Frames show
   playlists, never albums. Taking a photo out of a playlist leaves it in
   its album.
@@ -52,7 +54,8 @@ for approval, until you've run it.
 | `playlist_slides` | a page of a playlist's slides (`playlist_id`, `size`, `offset`) | no |
 | `list_albums` | albums (`kind`: `email`, the default, or `web`) | no |
 | `album_photos` | a page of an album's photos (`album_id`, `page`, `limit`) | no |
-| `upload_photo` | uploads a photo file from your folder; answers its `picture_id` | **yes** |
+| `upload_photo_to_playlist` | uploads a photo file from your folder straight into a playlist, one ask; answers its `picture_id` | **yes** |
+| `upload_photo` | uploads a photo file into an album (`My Uploads`); answers its `picture_id` | **yes** |
 | `send_photo_to_friends` | uploads a photo file and sends it to friends' frames, one ask | **yes** |
 | `send_to_friends` | sends photos already on Nixplay to friends' frames | **yes** |
 | `put_playlist_on_frame` | a frame starts showing a playlist | **yes** |
@@ -62,7 +65,7 @@ for approval, until you've run it.
 | `add_to_playlist` | adds one photo (`playlist_id`, `picture_id`) | **yes** |
 | `remove_from_playlist` | takes one slide out (`playlist_item_id`) | **yes** |
 | `delete_playlist` | deletes a playlist; its photos stay | **yes** |
-| `create_album` | a new empty album (`name`), for photos from the chat | **yes** |
+| `create_album` | a new empty album (`name`), only when your owner asks for one | **yes** |
 | `delete_photo` | deletes one of your owner's photos (`picture_id`) | **yes** |
 
 Verbs that take `summary` show it to your owner when they're asked: say in
@@ -133,20 +136,32 @@ upload verbs take as `photo`: as written, relative to your folder.
 1. Which photo: the one the person who tagged you just shared. If they
    shared several and said "these", do each; if it's unclear which, ask.
 2. Who: the friend's `username` (above).
-3. The album photos from the chat go in: the first time, make one
-   (`create_album` with name `From the chat`; it asks your owner once) and
-   write its `id` in your notes. After that, reuse it. If it's gone
-   (`list_albums` kind `web` doesn't list it), make it again.
+3. The photo is stored in your owner's `My Uploads` album: its `id` is
+   in `list_albums` (kind `email`, the album titled `My Uploads`). Keep
+   that id in your notes; look it up again if a call says the album isn't
+   there. Never make an album for photos from the chat.
 4. Upload and send in one go, one ask:
    ```
    keepcmd resource invoke <connection> send_photo_to_friends '{"summary":"Send the photo Sam just shared to Nana Rose","photo":"chat-files/3f9c2a1b7d40/8e1f-IMG_2041.jpg","album_id":123456,"friends":"[\"nana@example.com\"]"}'
    ```
-   It answers the new `picture_id`. Say it's on its way, once.
+   (`album_id` is My Uploads' id.) It answers the new `picture_id`. Say
+   it's on its way, once.
 
-**To one of your owner's own frames:** `upload_photo` (into the same
-album, `album_id`; it answers `picture_id`), then
-`add_to_playlist` with a playlist that frame shows. Two asks: say what
-both are for in the first summary.
+**To one of your owner's own frames** ("put this on the living room
+frame"): upload it straight into a playlist that frame shows, one ask.
+
+1. The frame and its playlists: `list_frames` (its `playlists`), then
+   `list_playlists` for their names. Use the playlist your notes say new
+   photos go in. Otherwise, if the frame shows one playlist of type
+   `normal`, that one (skip `favourite` ones); if it shows several, ask
+   which, once, and note it.
+2. Upload into it:
+   ```
+   keepcmd resource invoke <connection> upload_photo_to_playlist '{"summary":"Put the photo Sam just shared on the living room frame","photo":"chat-files/3f9c2a1b7d40/8e1f-IMG_2041.jpg","playlist_id":3456789,"uploads_album_id":123456}'
+   ```
+   (`uploads_album_id` is My Uploads' id.) It answers the new
+   `picture_id`. Say it's done, once: the frame shows it at its next
+   sync.
 
 A photo can be JPEG, PNG or HEIC, up to 25 MB. Anything else (a PDF, a
 video) can't go on a frame this way: say so.
