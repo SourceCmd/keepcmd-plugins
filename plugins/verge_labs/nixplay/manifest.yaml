@@ -10,9 +10,12 @@ description: |
   session, and your agent never sees either. Nixplay has no public API: this
   uses the one its own web app uses, and may need an update when Nixplay
   changes it.
-version: 0.1.0
-# Session sign-in (D-415) needs manifest_schema 3; older keeps refuse it.
-manifest_schema: 3
+version: 0.2.0
+# Session sign-in (D-415) needs manifest_schema 3; photo uploads (a file
+# argument, chained steps and upload_hosts, D-453) need 4. Older keeps
+# refuse it.
+manifest_schema: 4
+min_daemon_version: "0.1.39"
 auth_scheme: none
 
 config_schema:
@@ -59,6 +62,10 @@ session:
     location_regex: '\?next='
     body_regex: 'Invalid user'
   idle_minutes: 30
+
+# Where an upload's bytes go: the signed S3 form the upload answer names.
+# No session cookie, CSRF token or credential is ever sent here.
+upload_hosts: ["nixplay-prod-upload.s3.amazonaws.com"]
 
 x-headers: &headers
   Origin: "https://app.nixplay.com"
@@ -220,6 +227,193 @@ verbs:
       form:
         friends: "{{args.friends}}"
         pictureIds: "{{args.picture_ids}}"
+
+  # ---- Photos from the chat -----------------------------------------------
+
+  - name: upload_photo
+    description: |
+      Upload a photo file from your folder (a path relative to it, such as
+      the chat-files/... path a chat message names) into one of your
+      albums, and answer its picture_id, which add_to_playlist and
+      send_to_friends take. album_id: the album photos from the chat go
+      in (create_album once, then reuse its id; list_albums kind "web"
+      lists it). JPEG, PNG or HEIC, up to 25 MB. summary: which
+      photo, in words; it's what your owner sees.
+    effect: change
+    grant_categories: [write]
+    args:
+      summary: { type: string, required: true }
+      photo: { type: file, required: true, accept: [image/jpeg, image/png, image/heic], max_bytes: 26214400 }
+      album_id: { type: integer, required: true }
+    steps:
+      - name: receiver
+        method: POST
+        url: "https://api.nixplay.com/v3/upload/receivers/"
+        headers: *headers
+        form:
+          albumId: "{{args.album_id}}"
+          total: "1"
+        capture:
+          token: { from: body, jsonpath: "$.token" }
+      - name: prepare
+        method: POST
+        url: "https://api.nixplay.com/v3/photo/upload/"
+        headers: *headers
+        form:
+          uploadToken: "{{steps.receiver.token}}"
+          albumId: "{{args.album_id}}"
+          fileName: "{{args.photo.name}}"
+          fileType: "{{args.photo.mime}}"
+          fileSize: "{{args.photo.size}}"
+        capture:
+          s3_url: { from: body, jsonpath: "$.data.s3UploadUrl" }
+          key: { from: body, jsonpath: "$.data.key" }
+          acl: { from: body, jsonpath: "$.data.acl" }
+          policy: { from: body, jsonpath: "$.data.Policy" }
+          signature: { from: body, jsonpath: "$.data.Signature" }
+          access_key: { from: body, jsonpath: "$.data.AWSAccessKeyId" }
+          batch: { from: body, jsonpath: "$.data.batchUploadId" }
+      # The bytes go to S3 as a signed form, the file last; S3 answers 201.
+      - name: store
+        method: POST
+        url: "{{steps.prepare.s3_url}}"
+        multipart:
+          - { name: key, value: "{{steps.prepare.key}}" }
+          - { name: acl, value: "{{steps.prepare.acl}}" }
+          - { name: content-type, value: "{{args.photo.mime}}" }
+          - { name: x-amz-meta-batch-upload-id, value: "{{steps.prepare.batch}}" }
+          - { name: success_action_status, value: "201" }
+          - { name: AWSAccessKeyId, value: "{{steps.prepare.access_key}}" }
+          - { name: Policy, value: "{{steps.prepare.policy}}" }
+          - { name: Signature, value: "{{steps.prepare.signature}}" }
+          - { name: file, file: "{{args.photo}}" }
+        response:
+          success_status: [201]
+      # The photo shows up in the album a few seconds later; it's found by
+      # its MD5 (the album lists by date taken, so the whole album is read).
+      - name: find
+        method: GET
+        url: "https://api.nixplay.com/album/{{args.album_id}}/pictures/json/?page=1&limit=1000"
+        headers: *headers
+        capture:
+          picture_id: { from: body, find: { in: "$.photos", where: { md5: "{{args.photo.md5}}" }, take: id }, public: true }
+        repeat_until: { captures: true }
+    result:
+      picture_id: "{{steps.find.picture_id}}"
+      album_id: "{{args.album_id}}"
+
+  - name: send_photo_to_friends
+    description: |
+      Upload a photo file from your folder into one of your albums and send
+      it to friends' frames, in one step and one ask. album_id: as for
+      upload_photo. friends: a
+      JSON array of usernames from list_friends, as a string
+      ('["nana@example.com"]'). Each friend's own Nixplay settings decide
+      which of their frames shows it. summary: which photo to whom, in
+      words; it's what your owner sees.
+    effect: send
+    grant_categories: [write]
+    args:
+      summary: { type: string, required: true }
+      photo: { type: file, required: true, accept: [image/jpeg, image/png, image/heic], max_bytes: 26214400 }
+      album_id: { type: integer, required: true }
+      friends: { type: string, required: true }
+    steps:
+      - name: receiver
+        method: POST
+        url: "https://api.nixplay.com/v3/upload/receivers/"
+        headers: *headers
+        form:
+          albumId: "{{args.album_id}}"
+          total: "1"
+        capture:
+          token: { from: body, jsonpath: "$.token" }
+      - name: prepare
+        method: POST
+        url: "https://api.nixplay.com/v3/photo/upload/"
+        headers: *headers
+        form:
+          uploadToken: "{{steps.receiver.token}}"
+          albumId: "{{args.album_id}}"
+          fileName: "{{args.photo.name}}"
+          fileType: "{{args.photo.mime}}"
+          fileSize: "{{args.photo.size}}"
+        capture:
+          s3_url: { from: body, jsonpath: "$.data.s3UploadUrl" }
+          key: { from: body, jsonpath: "$.data.key" }
+          acl: { from: body, jsonpath: "$.data.acl" }
+          policy: { from: body, jsonpath: "$.data.Policy" }
+          signature: { from: body, jsonpath: "$.data.Signature" }
+          access_key: { from: body, jsonpath: "$.data.AWSAccessKeyId" }
+          batch: { from: body, jsonpath: "$.data.batchUploadId" }
+      # The bytes go to S3 as a signed form, the file last; S3 answers 201.
+      - name: store
+        method: POST
+        url: "{{steps.prepare.s3_url}}"
+        multipart:
+          - { name: key, value: "{{steps.prepare.key}}" }
+          - { name: acl, value: "{{steps.prepare.acl}}" }
+          - { name: content-type, value: "{{args.photo.mime}}" }
+          - { name: x-amz-meta-batch-upload-id, value: "{{steps.prepare.batch}}" }
+          - { name: success_action_status, value: "201" }
+          - { name: AWSAccessKeyId, value: "{{steps.prepare.access_key}}" }
+          - { name: Policy, value: "{{steps.prepare.policy}}" }
+          - { name: Signature, value: "{{steps.prepare.signature}}" }
+          - { name: file, file: "{{args.photo}}" }
+        response:
+          success_status: [201]
+      # The photo shows up in the album a few seconds later; it's found by
+      # its MD5 (the album lists by date taken, so the whole album is read).
+      - name: find
+        method: GET
+        url: "https://api.nixplay.com/album/{{args.album_id}}/pictures/json/?page=1&limit=1000"
+        headers: *headers
+        capture:
+          picture_id: { from: body, find: { in: "$.photos", where: { md5: "{{args.photo.md5}}" }, take: id }, public: true }
+        repeat_until: { captures: true }
+      - name: send
+        method: POST
+        url: "https://api.nixplay.com/v3/friend/photos/"
+        headers: *headers
+        form:
+          friends: "{{args.friends}}"
+          pictureIds: "[{{steps.find.picture_id}}]"
+    result:
+      picture_id: "{{steps.find.picture_id}}"
+      sent_to: "{{args.friends}}"
+
+  - name: create_album
+    description: |
+      Make a new, empty album on your owner's account (photos from the
+      chat go in one, so they're easy to find and tidy). Answers a list
+      with the new album's id. name: plain words.
+    effect: change
+    grant_categories: [write]
+    args:
+      name: { type: string, required: true }
+    output: json
+    http:
+      method: POST
+      url: "https://api.nixplay.com/album/create/json/"
+      headers: *headers
+      form:
+        name: "{{args.name}}"
+
+  - name: delete_photo
+    description: |
+      Delete one of your photos (a picture id from album_photos or
+      upload_photo) from its album.
+      summary: which photo, in words.
+    effect: change
+    grant_categories: [write]
+    args:
+      summary: { type: string, required: true }
+      picture_id: { type: integer, required: true }
+    output: json
+    http:
+      method: POST
+      url: "https://api.nixplay.com/picture/{{args.picture_id}}/delete/json/"
+      headers: *headers
 
   # ---- Your frames and playlists -------------------------------------------
 

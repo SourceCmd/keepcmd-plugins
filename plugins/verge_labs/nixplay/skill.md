@@ -52,7 +52,9 @@ for approval, until you've run it.
 | `playlist_slides` | a page of a playlist's slides (`playlist_id`, `size`, `offset`) | no |
 | `list_albums` | albums (`kind`: `email`, the default, or `web`) | no |
 | `album_photos` | a page of an album's photos (`album_id`, `page`, `limit`) | no |
-| `send_to_friends` | sends photos to friends' frames | **yes** |
+| `upload_photo` | uploads a photo file from your folder; answers its `picture_id` | **yes** |
+| `send_photo_to_friends` | uploads a photo file and sends it to friends' frames, one ask | **yes** |
+| `send_to_friends` | sends photos already on Nixplay to friends' frames | **yes** |
 | `put_playlist_on_frame` | a frame starts showing a playlist | **yes** |
 | `take_playlist_off_frame` | a frame stops showing a playlist | **yes** |
 | `create_playlist` | a new empty playlist (`name`) | **yes** |
@@ -60,6 +62,8 @@ for approval, until you've run it.
 | `add_to_playlist` | adds one photo (`playlist_id`, `picture_id`) | **yes** |
 | `remove_from_playlist` | takes one slide out (`playlist_item_id`) | **yes** |
 | `delete_playlist` | deletes a playlist; its photos stay | **yes** |
+| `create_album` | a new empty album (`name`), for photos from the chat | **yes** |
+| `delete_photo` | deletes one of your owner's photos (`picture_id`) | **yes** |
 
 Verbs that take `summary` show it to your owner when they're asked: say in
 plain words what will happen, with names, not ids
@@ -80,7 +84,8 @@ People say "Grandma", "Mom's frame", "the kitchen". Match it like this:
 
 ## Sending a photo to a relative's frame
 
-1. Find the photo's picture id. A photo already on Nixplay: look in
+1. A photo from the chat: see "Photos from the chat" below. A photo
+   already on Nixplay: look in
    `list_albums` and `album_photos` (by `filename`, or the most recent in
    `My Uploads`), or a slide's `dbId` from `playlist_slides`.
 2. Find the friend's `username` (above).
@@ -117,12 +122,38 @@ Playlist names: plain words, no double quotes or backslashes.
 
 ## Photos from the chat
 
-A photo someone sends in the chat arrives in your folder only on keeps
-that deliver chat files to agents, and putting a new photo onto Nixplay
-needs an upload verb this version of the plugin doesn't have yet. Until
-both arrive, say plainly that you can't take a photo from the chat yet,
-and offer what you can: send or show a photo that's already on Nixplay
-(your owner's uploads, or one a friend sent).
+When someone shares a photo in the chat and it's for you (they tagged you,
+it's your one-to-one chat, or it's in your thread), your keep saves it in
+your folder and your turn names it by its path, such as
+`chat-files/3f9c2a1b7d40/8e1f…-IMG_2041.jpg`. That path is what the
+upload verbs take as `photo`: as written, relative to your folder.
+
+**To a relative's frame** ("put this on Grandma's frame"):
+
+1. Which photo: the one the person who tagged you just shared. If they
+   shared several and said "these", do each; if it's unclear which, ask.
+2. Who: the friend's `username` (above).
+3. The album photos from the chat go in: the first time, make one
+   (`create_album` with name `From the chat`; it asks your owner once) and
+   write its `id` in your notes. After that, reuse it. If it's gone
+   (`list_albums` kind `web` doesn't list it), make it again.
+4. Upload and send in one go, one ask:
+   ```
+   keepcmd resource invoke <connection> send_photo_to_friends '{"summary":"Send the photo Sam just shared to Nana Rose","photo":"chat-files/3f9c2a1b7d40/8e1f-IMG_2041.jpg","album_id":123456,"friends":"[\"nana@example.com\"]"}'
+   ```
+   It answers the new `picture_id`. Say it's on its way, once.
+
+**To one of your owner's own frames:** `upload_photo` (into the same
+album, `album_id`; it answers `picture_id`), then
+`add_to_playlist` with a playlist that frame shows. Two asks: say what
+both are for in the first summary.
+
+A photo can be JPEG, PNG or HEIC, up to 25 MB. Anything else (a PDF, a
+video) can't go on a frame this way: say so.
+
+If your keep is too old for uploads, the upload verbs won't be there:
+say plainly you can't take a photo from the chat on this keep, and offer
+what you can (a photo already on Nixplay).
 
 ## When things fail
 
