@@ -35,6 +35,15 @@ waiting for approval, until you've run `reserve` (or `cancel`).
 | `cancel_check` | the portal's warning about cancelling (charges) | no |
 | `cancel` | cancels it | **yes, every time** |
 
+## Dates: the local day, never UTC
+
+The verbs' `date` argument is the local day, `MM/DD/YYYY`. Work out "today",
+"tomorrow" and "Saturday" from the local clock: run
+`date '+%A %m/%d/%Y %H:%M %Z'` (the keep's local time). Never take the date
+from a message's timestamp: it is in UTC, and in the evening UTC is already
+tomorrow. If you can't run `date`, name the day you mean ("Thursday 12/4?")
+and let them confirm before you search.
+
 ## Booking: always in this order
 
 1. **Find the sport's value** (once; remember it for the conversation):
@@ -42,7 +51,7 @@ waiting for approval, until you've run `reserve` (or `cancel`).
    To pick a court, call `list_courts` with `sport` and `date` and read the
    court labels (`Court 3`).
 2. **List open times:** `list_slots` with `sport`, `date` as `MM/DD/YYYY`,
-   `minutes` (60 or 90, whatever the person asked; ask if they didn't),
+   `minutes` (60 or 90, whatever the person asked; 60 when left out),
    and `court` if they named one.
    ```
    keepcmd resource invoke <connection> list_slots '{"sport":"38","date":"10/31/2026","minutes":60}'
@@ -50,6 +59,10 @@ waiting for approval, until you've run `reserve` (or `cancel`).
    Each slot has `start` (a number), `location`, `surface` and `time`
    (`7:00pm`). Copy `start`, `location` and `surface` as they are. **Never
    compute or guess `start`.**
+   An empty list means the portal showed nothing for that search, which
+   also happens for a date it doesn't book yet. Say what you searched, with
+   the day's name: "Nothing open for squash on Fri 12/5, 60 min." Never
+   just "no courts are open".
 3. **Match exactly or ask.** Book only a slot whose `time` is the time asked
    for, on the date asked for. If it isn't open, say what's open nearby and
    let them choose. "Tomorrow evening" is not a time: offer the open ones.

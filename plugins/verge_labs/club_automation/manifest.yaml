@@ -7,7 +7,7 @@ description: |
   club whose member portal runs on Club Automation. Signs in as you with your
   portal email and password; the keep holds the session, and your agent never
   sees either. Configure with your club's portal address.
-version: 0.1.3
+version: 0.1.4
 # Session sign-in (D-415) needs manifest_schema 3; older keeps refuse it.
 manifest_schema: 3
 auth_scheme: none
@@ -96,7 +96,7 @@ x-booking-form: &booking_form
   location: "{{args.location || \"-1\"}}"
   court: "{{args.court || \"-1\"}}"
   date: "{{args.date}}"
-  interval: "{{args.minutes}}"
+  interval: "{{args.minutes || \"60\"}}"
   timeFrom: "0"
   timeTo: "0"
   courtsnotavailable: ""
@@ -154,15 +154,17 @@ verbs:
   - name: list_slots
     description: |
       Open start times for one sport on one date, for a booking of the given
-      length. Each slot has start (pass it to reserve as is), location,
-      surface and the time as the portal shows it. An empty list means
-      nothing is open.
+      length (minutes; 60 when left out). Each slot has start (pass it to
+      reserve as is), location, surface and the time as the portal shows
+      it. An empty list means nothing is open for that date, length and
+      court as the portal answers it, which also happens for a date it
+      doesn't take bookings for yet: say which day and date you searched.
     effect: read
     grant_categories: [read]
     args:
       sport: { type: string, required: true }
       date: { type: string, required: true }      # MM/DD/YYYY
-      minutes: { type: int, required: true }      # 60 or 90, as the club allows
+      minutes: { type: int, required: false }     # 60 or 90, as the club allows; default 60
       location: { type: string, required: false }
       court: { type: string, required: false }
     output: json
