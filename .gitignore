@@ -12,3 +12,6 @@ catalog.tar.gz
 # HEARTH_CATALOG_SIGNING_KEY at release time.
 *.pem
 *.key
+
+# Python bytecode from running the build and its tests.
+__pycache__/

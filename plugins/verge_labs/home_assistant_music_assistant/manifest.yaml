@@ -16,13 +16,18 @@ description: |
   whatever Music Assistant is connected to — Spotify, a local library,
   radio — is reachable through the same verbs, and playback lands on
   whatever speakers HA can drive.
-version: 0.1.0
+version: 0.2.0
 manifest_schema: 2
 
 # Only the `||` coalesce operator, which landed in 1.1.0. No OAuth and no
 # urlquery(), so unlike the Sonos and Spotify plugins this one needs nothing
 # from a newer daemon — it runs on the fleet as it stands.
-min_daemon_version: 1.1.0
+# The numbers above were Hearth's releases; every Keep Cmd release has
+# what they named. 0.1.58 is the first Keep Cmd that reads a plugin's
+# module.md (D-474 phase 5; skill.md is no longer read). An older Keep
+# refuses the plugin plainly instead of running it without its
+# instructions.
+min_daemon_version: "0.1.58"
 
 config_schema:
   type: object

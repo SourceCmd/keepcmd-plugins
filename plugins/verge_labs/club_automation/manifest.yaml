@@ -7,9 +7,13 @@ description: |
   club whose member portal runs on Club Automation. Signs in as you with your
   portal email and password; the keep holds the session, and your agent never
   sees either. Configure with your club's portal address.
-version: 0.1.4
+version: 0.2.0
 # Session sign-in (D-415) needs manifest_schema 3; older keeps refuse it.
 manifest_schema: 3
+# 0.1.58 is the first Keep Cmd that reads a plugin's module.md (D-474
+# phase 5; skill.md is no longer read). An older Keep refuses the plugin
+# plainly instead of running it without its instructions.
+min_daemon_version: "0.1.58"
 auth_scheme: none
 
 config_schema:

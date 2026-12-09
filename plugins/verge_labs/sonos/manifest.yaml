@@ -15,7 +15,7 @@ description: |
   A "group" is a room or set of rooms playing together, and its id is the
   target of nearly every command. Group ids change whenever rooms are
   grouped or split, so list them each session rather than remembering one.
-version: 0.1.0
+version: 0.2.0
 manifest_schema: 2
 
 # The `||` coalesce operator (used throughout for optional args) needs 1.1.0,
@@ -30,7 +30,12 @@ manifest_schema: 2
 #
 # Declaring the floor turns both into a refusal at install time telling the
 # operator to run `hearth update`, rather than a puzzling failure later.
-min_daemon_version: 2.4.0
+# The numbers above were Hearth's releases; every Keep Cmd release has
+# what they named. 0.1.58 is the first Keep Cmd that reads a plugin's
+# module.md (D-474 phase 5; skill.md is no longer read). An older Keep
+# refuses the plugin plainly instead of running it without its
+# instructions.
+min_daemon_version: "0.1.58"
 
 config_schema:
   type: object
