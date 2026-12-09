@@ -28,6 +28,14 @@ The index has two sections:
     Keep checks one before it stores it (internal/agentmodules/catalog.go in
     the Source Cmd repo): a catalog a Keep would refuse is never built.
 
+Base plugins and add-ons (D-474 §6b): a plugin may be a base (`role: base`)
+that owns a connection, or an add-on (`extends: <base>`) that runs on its
+base's connection. Their fields are checked as a Keep checks them
+(internal/addons in the Source Cmd repo, and releasetool check-index): an
+add-on declares no credentials, snapshot, session or config, and every
+extends names a base in this catalog. The index entry carries role, extends
+and when_has, so a browse UI can list add-ons under their base.
+
 Usage:
     scripts/build-index.py <catalog_version> [output_path]
     scripts/build-index.py --check     # validate only, write nothing
@@ -72,6 +80,14 @@ MODULE_SUMMARY_MAX = 200
 MODULE_FILE_MAX = 20 << 10
 MODULE_FRONT_MATTER = ("id", "version", "name", "summary")
 DETAILS_MARKER = "<!-- details -->"
+# Base plugins and add-ons, as the Keep's internal/addons: the fields need
+# manifest_schema 5, and a has string (a when_has, covers or has_tags tag)
+# is lowercase, 64 characters at most, 32 to a list.
+ADDON_MIN_SCHEMA = 5
+ADDON_FIELDS = ("role", "extends", "when_has", "covers", "has_tags", "summary_group")
+HAS_RE = re.compile(r"^[a-z0-9][a-z0-9._:-]{0,63}$")
+HAS_MAX = 32
+PLUGIN_SLUG_RE = re.compile(r"^[a-z0-9_][a-z0-9_-]{0,39}/[a-z0-9_][a-z0-9_-]{0,63}$")
 MODULE_ID_RE = re.compile(r"^[a-z0-9_][a-z0-9_-]{0,39}/[a-z0-9_][a-z0-9_-]{0,63}$")
 SEMVER_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 
@@ -190,6 +206,99 @@ def validate_verbs(slug, manifest):
                 sys.exit("%s: verb %r %s is missing its url" % (slug, name, what))
 
 
+def has_list(slug, field, value):
+    """A list of has strings, or exit naming what's wrong."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or not value:
+        sys.exit("%s: %s must be a non-empty list" % (slug, field))
+    if len(value) > HAS_MAX:
+        sys.exit("%s: %s lists %d; at most %d" % (slug, field, len(value), HAS_MAX))
+    for v in value:
+        if not isinstance(v, str) or not HAS_RE.match(v):
+            sys.exit("%s: %s: %r isn't a has string (lowercase letters, digits, "
+                     "._:-, 64 at most)" % (slug, field, v))
+    return value
+
+
+def validate_addon_fields(slug, manifest):
+    """Check a manifest's base and add-on fields the way the Keep will.
+
+    Returns the fields (an empty dict for a plain plugin). Mirrors
+    addons.Validate (internal/addons/addons.go in the Source Cmd repo).
+    """
+    fields = {k: manifest[k] for k in ADDON_FIELDS if manifest.get(k) is not None}
+    if not fields:
+        return {}
+    if int(manifest.get("manifest_schema") or 0) < ADDON_MIN_SCHEMA:
+        sys.exit("%s: %s need manifest_schema %d" % (slug, ", ".join(sorted(fields)), ADDON_MIN_SCHEMA))
+    role = fields.get("role")
+    if role not in (None, "base"):
+        sys.exit("%s: role must be base, or left out" % slug)
+    extends = fields.get("extends")
+    if role == "base" and extends:
+        sys.exit("%s: a base extends nothing" % slug)
+    has_list(slug, "when_has", fields.get("when_has"))
+    has_list(slug, "covers", fields.get("covers"))
+    if extends is not None:
+        if not isinstance(extends, str) or not PLUGIN_SLUG_RE.match(extends):
+            sys.exit("%s: extends must name a plugin (<namespace>/<name>)" % slug)
+        if extends == slug:
+            sys.exit("%s: extends itself" % slug)
+        # An add-on runs on its base's connection: its address, credential,
+        # sign-in and entities are the base's.
+        for key in ("credentials", "snapshot", "session", "config_schema", "executable"):
+            if manifest.get(key):
+                sys.exit("%s: an add-on declares no %s; it uses its base's" % (slug, key))
+        for key in ("has_tags", "summary_group"):
+            if key in fields:
+                sys.exit("%s: %s belongs to a base" % (slug, key))
+        return fields
+    if role != "base":
+        sys.exit("%s: %s belong to a base (role: base) or an add-on (extends:)"
+                 % (slug, ", ".join(sorted(fields))))
+    for key in ("when_has", "covers"):
+        if key in fields:
+            sys.exit("%s: %s belongs to an add-on" % (slug, key))
+    snapshot = manifest.get("snapshot") or {}
+    labels = set(((snapshot.get("extract") or {}).get("labels") or {}).keys())
+    group = fields.get("summary_group")
+    if group is not None:
+        if not snapshot:
+            sys.exit("%s: summary_group needs a snapshot" % slug)
+        if group not in labels:
+            sys.exit("%s: summary_group %r isn't one of the snapshot's labels" % (slug, group))
+    tags = fields.get("has_tags")
+    if tags is not None:
+        if not snapshot:
+            sys.exit("%s: has_tags needs a snapshot" % slug)
+        if not isinstance(tags, list) or not tags or len(tags) > HAS_MAX:
+            sys.exit("%s: has_tags must list 1 to %d tags" % (slug, HAS_MAX))
+        for t in tags:
+            if not isinstance(t, dict) or set(t) - {"tag", "label", "equals", "contains"}:
+                sys.exit("%s: a has_tags entry is {tag, label, equals | contains}" % slug)
+            has_list(slug, "has_tags tag", [t.get("tag")])
+            if t.get("label") not in labels:
+                sys.exit("%s: has_tags %r: label %r isn't one of the snapshot's labels"
+                         % (slug, t.get("tag"), t.get("label")))
+            if (t.get("equals") is None) == (t.get("contains") is None):
+                sys.exit("%s: has_tags %r: exactly one of equals or contains"
+                         % (slug, t.get("tag")))
+    return fields
+
+
+def check_family(plugins):
+    """Every extends names a base in the catalog."""
+    for slug, entry in sorted(plugins.items()):
+        base = entry.get("extends")
+        if not base:
+            continue
+        if base not in plugins:
+            sys.exit("%s: extends %s, which isn't in this catalog" % (slug, base))
+        if plugins[base].get("role") != "base":
+            sys.exit("%s: extends %s, which isn't a base (role: base)" % (slug, base))
+
+
 def check_module_coverage(slug, manifest, plugin_dir):
     """Report verbs the plugin's module.md never mentions.
 
@@ -263,6 +372,7 @@ def build_entry(slug, plugin_dir):
                  "local archive, where a human handled the file." % slug)
 
     validate_verbs(slug, manifest)
+    fields = validate_addon_fields(slug, manifest)
 
     if os.path.exists(os.path.join(plugin_dir, OLD_SKILL_FILE)):
         sys.exit("%s: ships %s, which no Keep reads any more; rename it %s "
@@ -285,6 +395,9 @@ def build_entry(slug, plugin_dir):
         entry["auth_scheme"] = manifest["auth_scheme"]
     if manifest.get("min_daemon_version"):
         entry["min_daemon_version"] = str(manifest["min_daemon_version"])
+    for key in ("role", "extends", "when_has"):
+        if key in fields:
+            entry[key] = fields[key]
     return entry, check_module_coverage(slug, manifest, plugin_dir)
 
 
@@ -427,6 +540,7 @@ def build_index(catalog_version):
 
     if not plugins:
         sys.exit("no plugins found under %s" % PLUGINS_DIR)
+    check_family(plugins)
 
     modules = {}
     for module_id, module_dir in discover_modules():

@@ -8,63 +8,32 @@ description: |
   volume per room, group speakers, and move what's playing from one room
   to another.
 
-  REQUIRES the Music Assistant integration to already be set up in Home
-  Assistant. This plugin talks to your HA instance; Music Assistant is
-  what turns "play something by Big Thief" into audio.
+  An add-on of the Home Assistant connection: it shows once Home
+  Assistant has the Music Assistant integration, which is what turns
+  "play something by Big Thief" into audio.
 
   Unlike a music service's own plugin, this one is provider-agnostic:
   whatever Music Assistant is connected to — Spotify, a local library,
   radio — is reachable through the same verbs, and playback lands on
   whatever speakers HA can drive.
-version: 0.2.0
-manifest_schema: 2
+version: 1.0.0
+manifest_schema: 5
+# 0.1.59 is the first Keep Cmd with base plugins and add-ons (D-474 phase 6).
+min_daemon_version: "0.1.59"
 
-# Only the `||` coalesce operator, which landed in 1.1.0. No OAuth and no
-# urlquery(), so unlike the Sonos and Spotify plugins this one needs nothing
-# from a newer daemon — it runs on the fleet as it stands.
-# The numbers above were Hearth's releases; every Keep Cmd release has
-# what they named. 0.1.58 is the first Keep Cmd that reads a plugin's
-# module.md (D-474 phase 5; skill.md is no longer read). An older Keep
-# refuses the plugin plainly instead of running it without its
-# instructions.
-min_daemon_version: "0.1.58"
+# An add-on: it runs on the Home Assistant connection (its address and
+# token; no token of its own any more) and is granted on its own. It shows
+# only when the house has Music Assistant (the base's ha.music_assistant
+# tag), and acts on media players.
+extends: verge_labs/home_assistant
+when_has: [ha.music_assistant]
+covers: [ha.media_player]
 
-config_schema:
-  type: object
-  required: [ha_url]
-  properties:
-    ha_url:
-      type: string
-      description: |
-        Base URL of your Home Assistant instance, including scheme and
-        port. Example: http://homeassistant.local:8123
-    config_entry_id:
-      type: string
-      description: |
-        The Music Assistant integration's entry id, needed ONLY by the
-        search and browse_library verbs — everything else works without
-        it. Find it in Home Assistant: Settings → Devices & Services →
-        Music Assistant, click the entry, and copy the long id from the
-        browser's address bar (it looks like 01JEXNDHT21V0BHJXM7A5SZANV).
-
-        Leave it blank and playback still works fully: Music Assistant
-        resolves names passed to play_media on its own.
-
-credentials:
-  - name: ha_token
-    description: |
-      Long-lived access token. In Home Assistant, go to your profile →
-      Security → Long-Lived Access Tokens.
-    secret: true
-    wizard_guide: |
-      Use the same kind of token as any other Home Assistant connection:
-      your profile page in HA, at the bottom, "Create Token".
-
-      The token inherits YOUR permissions in Home Assistant, so it can
-      reach far more than music. If that matters, make a dedicated HA
-      user for Hearth first and create the token as them.
-    wizard_link: https://www.home-assistant.io/docs/authentication/
-    wizard_link_label: Home Assistant tokens
+# search and browse_library need Music Assistant's config entry id; they
+# look it up first, through the template API (the base's token is an
+# administrator's), from any Music Assistant entity. The braces of that
+# Jinja template are JSON escapes (\u007b), out of the Keep's own
+# {{...}} templating.
 
 verbs:
   # ── Discovery (read) ────────────────────────────────────────────────
@@ -83,6 +52,7 @@ verbs:
 
       This returns the WHOLE entity list, which on a large installation is
       big. Prefer get_player once you know which speaker you want.
+    effect: read
     grant_categories: [read]
     output: json
     http:
@@ -103,6 +73,7 @@ verbs:
 
       This is the verb for "what's playing in the kitchen?" and the one to
       read before changing volume.
+    effect: read
     grant_categories: [read]
     args:
       entity_id:
@@ -122,6 +93,7 @@ verbs:
       Read what a player is playing now and what comes next —
       `current_item` and `next_item` with their names and metadata. Use it
       to answer "what's after this?" and to confirm an enqueue landed.
+    effect: read
     grant_categories: [read]
     args:
       entity_id:
@@ -138,7 +110,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}"}
+        {"entity_id": "{{json_string(args.entity_id)}}"}
       response:
         success_status: [200]
 
@@ -156,10 +128,11 @@ verbs:
       `limit` is per type and defaults to 5. `library_only` restricts to
       music already in the library rather than the streaming providers.
 
-      Requires config_entry_id on the connection. Playing by NAME needs no
+      Playing by NAME needs no
       search at all — reach for this when a name is ambiguous, when the
       user wants to choose, or when you need to know whether something
       exists before promising it.
+    effect: read
     grant_categories: [read]
     args:
       name:
@@ -172,27 +145,33 @@ verbs:
         type: boolean
         required: false
     output: json
-    http:
-      method: POST
-      url: "{{config.ha_url}}/api/services/music_assistant/search?return_response"
-      headers:
-        Authorization: "Bearer {{credentials.ha_token}}"
-        Content-Type: application/json
-      # No media_type key. It is optional upstream, but the validator turns
-      # an absent-looking value into an EMPTY type list rather than "all
-      # types" — which searches for nothing and returns nothing. Since the
-      # template engine cannot omit a key, the safe move is never to send
-      # one and let the search span every type, which is also the more
-      # useful answer.
-      #
-      # config_entry_id is deliberately NOT coalesced: an unset path is a
-      # hard template error naming `config.config_entry_id`, which is a far
-      # better failure than sending "" and getting Home Assistant's
-      # "config entry not found".
-      body: |
-        {"config_entry_id": "{{config.config_entry_id}}", "name": "{{args.name}}", "limit": {{args.limit || "5"}}, "library_only": {{args.library_only || "false"}}}
-      response:
-        success_status: [200]
+    steps:
+      - name: entry
+        method: POST
+        url: "{{config.ha_url}}/api/template"
+        headers:
+          Authorization: "Bearer {{credentials.ha_token}}"
+          Content-Type: application/json
+        body: |
+          {"template": "\u007b\u007b config_entry_id(integration_entities('music_assistant') | first) \u007d\u007d"}
+        capture:
+          id: { from: body, regex: "^\\s*([0-9A-Za-z]+)\\s*$" }
+      - name: call
+        method: POST
+        url: "{{config.ha_url}}/api/services/music_assistant/search?return_response"
+        headers:
+          Authorization: "Bearer {{credentials.ha_token}}"
+          Content-Type: application/json
+        # No media_type key. It is optional upstream, but the validator turns
+        # an absent-looking value into an EMPTY type list rather than "all
+        # types" — which searches for nothing and returns nothing. Since the
+        # template engine cannot omit a key, the safe move is never to send
+        # one and let the search span every type, which is also the more
+        # useful answer.
+        body: |
+          {"config_entry_id": "{{steps.entry.id}}", "name": "{{json_string(args.name)}}", "limit": {{args.limit || "5"}}, "library_only": {{args.library_only || "false"}}}
+        response:
+          success_status: [200]
 
   - name: browse_library
     description: |
@@ -203,9 +182,10 @@ verbs:
       `search` narrows within the library by name; `order_by` takes name,
       year or random; `limit` defaults to 25 and `offset` pages.
 
-      Requires config_entry_id on the connection. This is the LIBRARY —
+      This is the LIBRARY —
       music already collected — where search reaches the streaming
       providers too.
+    effect: read
     grant_categories: [read]
     args:
       media_type:
@@ -224,20 +204,31 @@ verbs:
         type: string
         required: false
     output: json
-    http:
-      method: POST
-      url: "{{config.ha_url}}/api/services/music_assistant/get_library?return_response"
-      headers:
-        Authorization: "Bearer {{credentials.ha_token}}"
-        Content-Type: application/json
-      # Every optional field here defaults to a value the upstream schema
-      # accepts. `favorite` and `album_artists_only` are omitted entirely:
-      # both are booleans whose false value is a FILTER, not "unset", so a
-      # default of false would quietly return the wrong half of the library.
-      body: |
-        {"config_entry_id": "{{config.config_entry_id}}", "media_type": "{{args.media_type}}", "search": "{{args.search || ""}}", "limit": {{args.limit || "25"}}, "offset": {{args.offset || "0"}}, "order_by": "{{args.order_by || "name"}}"}
-      response:
-        success_status: [200]
+    steps:
+      - name: entry
+        method: POST
+        url: "{{config.ha_url}}/api/template"
+        headers:
+          Authorization: "Bearer {{credentials.ha_token}}"
+          Content-Type: application/json
+        body: |
+          {"template": "\u007b\u007b config_entry_id(integration_entities('music_assistant') | first) \u007d\u007d"}
+        capture:
+          id: { from: body, regex: "^\\s*([0-9A-Za-z]+)\\s*$" }
+      - name: call
+        method: POST
+        url: "{{config.ha_url}}/api/services/music_assistant/get_library?return_response"
+        headers:
+          Authorization: "Bearer {{credentials.ha_token}}"
+          Content-Type: application/json
+        # Every optional field here defaults to a value the upstream schema
+        # accepts. `favorite` and `album_artists_only` are omitted entirely:
+        # both are booleans whose false value is a FILTER, not "unset", so a
+        # default of false would quietly return the wrong half of the library.
+        body: |
+          {"config_entry_id": "{{steps.entry.id}}", "media_type": "{{json_string(args.media_type)}}", "search": "{{json_string(args.search) || ""}}", "limit": {{args.limit || "25"}}, "offset": {{args.offset || "0"}}, "order_by": "{{json_string(args.order_by) || "name"}}"}
+        response:
+          success_status: [200]
 
   # ── Playing something (write) ───────────────────────────────────────
 
@@ -287,7 +278,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}", "media_id": "{{args.media_id}}", "enqueue": "{{args.enqueue || "play"}}", "radio_mode": {{args.radio_mode || "false"}}}
+        {"entity_id": "{{json_string(args.entity_id)}}", "media_id": "{{json_string(args.media_id)}}", "enqueue": "{{json_string(args.enqueue) || "play"}}", "radio_mode": {{args.radio_mode || "false"}}}
       response:
         success_status: [200]
 
@@ -311,7 +302,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}"}
+        {"entity_id": "{{json_string(args.entity_id)}}"}
       response:
         success_status: [200]
 
@@ -330,7 +321,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}"}
+        {"entity_id": "{{json_string(args.entity_id)}}"}
       response:
         success_status: [200]
 
@@ -349,7 +340,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}"}
+        {"entity_id": "{{json_string(args.entity_id)}}"}
       response:
         success_status: [200]
 
@@ -371,7 +362,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}"}
+        {"entity_id": "{{json_string(args.entity_id)}}"}
       response:
         success_status: [200]
 
@@ -397,7 +388,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}", "seek_position": {{args.position_seconds}}}
+        {"entity_id": "{{json_string(args.entity_id)}}", "seek_position": {{args.position_seconds}}}
       response:
         success_status: [200]
 
@@ -419,7 +410,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}", "shuffle": {{args.shuffle}}}
+        {"entity_id": "{{json_string(args.entity_id)}}", "shuffle": {{args.shuffle}}}
       response:
         success_status: [200]
 
@@ -443,7 +434,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}", "repeat": "{{args.repeat}}"}
+        {"entity_id": "{{json_string(args.entity_id)}}", "repeat": "{{json_string(args.repeat)}}"}
       response:
         success_status: [200]
 
@@ -474,7 +465,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}", "volume_level": {{args.volume_level}}}
+        {"entity_id": "{{json_string(args.entity_id)}}", "volume_level": {{args.volume_level}}}
       response:
         success_status: [200]
 
@@ -499,7 +490,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}", "is_volume_muted": {{args.muted}}}
+        {"entity_id": "{{json_string(args.entity_id)}}", "is_volume_muted": {{args.muted}}}
       response:
         success_status: [200]
 
@@ -520,7 +511,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}"}
+        {"entity_id": "{{json_string(args.entity_id)}}"}
       response:
         success_status: [200]
 
@@ -557,7 +548,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}", "source_player": "{{args.source_player}}", "auto_play": {{args.auto_play || "true"}}}
+        {"entity_id": "{{json_string(args.entity_id)}}", "source_player": "{{json_string(args.source_player)}}", "auto_play": {{args.auto_play || "true"}}}
       response:
         success_status: [200]
 
@@ -586,7 +577,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}", "group_members": {{args.members_json}}}
+        {"entity_id": "{{json_string(args.entity_id)}}", "group_members": {{args.members_json}}}
       response:
         success_status: [200]
 
@@ -608,7 +599,7 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}"}
+        {"entity_id": "{{json_string(args.entity_id)}}"}
       response:
         success_status: [200]
 
@@ -645,31 +636,9 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json
       body: |
-        {"entity_id": "{{args.entity_id}}", "url": "{{args.url}}", "use_pre_announce": {{args.use_pre_announce || "false"}}}
+        {"entity_id": "{{json_string(args.entity_id)}}", "url": "{{json_string(args.url)}}", "use_pre_announce": {{args.use_pre_announce || "false"}}}
       response:
         success_status: [200]
-
-snapshot:
-  description: |
-    Enumerate Home Assistant entities so IAM rules can predicate on kind
-    and area — e.g. allow music only on media players, or only downstairs.
-    Same endpoint and shape as the base Home Assistant plugin, so rules
-    written for one read the same way on the other.
-  http:
-    method: GET
-    url: "{{config.ha_url}}/api/states"
-    headers:
-      Authorization: "Bearer {{credentials.ha_token}}"
-    response:
-      success_status: [200]
-  extract:
-    iterate: $[*]
-    entity_id: $.entity_id
-    kind:
-      prefix_with_entity_domain: "ha."
-    labels:
-      friendly_name: $.attributes.friendly_name
-      area: $.attributes.area_id
 
 default_rules:
   # Reading is inert — an agent should be able to answer "what's playing?"
