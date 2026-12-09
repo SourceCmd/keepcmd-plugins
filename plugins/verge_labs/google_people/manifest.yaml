@@ -12,8 +12,12 @@ description: |
   enabled in Google Workspace Admin. Not suitable for personal Google accounts
   or per-user access. For individual user access, use the
   verge_labs/google_people_oauth plugin instead.
-version: 0.1.1
+version: 0.2.0
 manifest_schema: 2
+# 0.1.58 is the first Keep Cmd that reads a plugin's module.md (D-474
+# phase 5; skill.md is no longer read). An older Keep refuses the plugin
+# plainly instead of running it without its instructions.
+min_daemon_version: "0.1.58"
 
 config_schema:
   type: object

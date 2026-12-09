@@ -6,8 +6,12 @@ description: |
   Control Home Assistant entities from agents. The daemon templates HTTP
   calls in-process — no subprocess plugin is spawned for this plugin.
   Configure with your HA instance URL and a long-lived access token.
-version: 0.5.0
+version: 0.6.0
 manifest_schema: 2
+# 0.1.58 is the first Keep Cmd that reads a plugin's module.md (D-474
+# phase 5; skill.md is no longer read). An older Keep refuses the plugin
+# plainly instead of running it without its instructions.
+min_daemon_version: "0.1.58"
 
 config_schema:
   type: object

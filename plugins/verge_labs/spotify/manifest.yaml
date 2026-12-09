@@ -24,7 +24,7 @@ description: |
   Spotify has no notion of rooms. Playback happens on one ACTIVE DEVICE at
   a time — a phone, a desktop app, a Sonos speaker, a TV — and commands go
   to whichever that is. Use list_devices and transfer_playback to choose.
-version: 0.2.0
+version: 0.3.0
 manifest_schema: 2
 
 # Two features, both landing in 2.4.0:
@@ -37,7 +37,12 @@ manifest_schema: 2
 #     urlquery is an unknown function and every search hard-errors — which is
 #     the good outcome, but the version floor turns it into a clear message at
 #     install time instead.
-min_daemon_version: 2.4.0
+# The numbers above were Hearth's releases; every Keep Cmd release has
+# what they named. 0.1.58 is the first Keep Cmd that reads a plugin's
+# module.md (D-474 phase 5; skill.md is no longer read). An older Keep
+# refuses the plugin plainly instead of running it without its
+# instructions.
+min_daemon_version: "0.1.58"
 
 config_schema:
   type: object

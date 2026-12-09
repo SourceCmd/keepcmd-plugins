@@ -5,7 +5,7 @@
 # Produces three files in dist/:
 #   index.json       — the signed manifest of the whole catalog
 #   index.json.sig   — detached ed25519 signature (phase 1b; stubbed today)
-#   catalog.tar.gz   — the plugins/ tree
+#   catalog.tar.gz   — the plugins/ and modules/ trees
 #
 # The hearth CLI fetches index.json first, verifies its signature, then
 # fetches catalog.tar.gz and checks every extracted file against the hashes
@@ -50,7 +50,7 @@ tar --sort=name \
     --owner=0 --group=0 --numeric-owner \
     --format=gnu \
     -czf "$DIST/catalog.tar.gz" \
-    plugins
+    plugins $( [[ -d modules ]] && echo modules )
 
 # Signing deliberately does NOT happen here. The private key lives in cold
 # storage on the signing machine; wiring signing into the build would mean

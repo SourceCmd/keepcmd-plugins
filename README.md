@@ -69,7 +69,8 @@ account, make a second connection.
 ## What a plugin is
 
 A plugin is **declarative**: a `manifest.yaml` describing HTTP calls, plus an
-optional `skill.md` that teaches an agent how to use them. There is no
+optional `module.md` (the plugin's module) that teaches an agent how to use
+them. There is no
 executable and no plugin process — the keep makes the calls itself.
 
 That is a deliberate constraint, not a limitation we intend to lift casually.
@@ -81,21 +82,27 @@ from a local archive, where a human handled the file.
 ```
 plugins/<namespace>/<name>/
   manifest.yaml     # required — verbs, credentials, config schema
-  skill.md          # optional — agent-facing usage notes
+  module.md         # optional — agent-facing usage notes
 ```
 
 The directory path must equal the manifest's `plugin_slug`. The index builder
 and the keep both enforce this.
 
-`skill.md` is optional in the format, but in practice a verb with no skill
+`module.md` was called `skill.md` until Keep Cmd 0.1.58 (D-474 phase 5).
+Keeps read only `module.md` now, so the index builder refuses a plugin that
+still ships `skill.md`, and every plugin declares `min_daemon_version:
+"0.1.58"` so an older Keep refuses it plainly instead of running it without
+its instructions.
+
+`module.md` is optional in the format, but in practice a verb with no module
 coverage is a verb agents use wrong — it reaches them as a bare name with no
-example and no warning about its traps, and a skill written before the verb
+example and no warning about its traps, and a module written before the verb
 existed can actively steer away from it. So the index builder warns about any
-verb its plugin's `skill.md` never mentions, and about a plugin that has no
-`skill.md` at all. The warnings don't block a release; they print last, after
+verb its plugin's `module.md` never mentions, and about a plugin that has no
+`module.md` at all. The warnings don't block a release; they print last, after
 the "wrote index.json" line. Every first-party plugin should build clean.
 
-`skill.md`'s `description` frontmatter does double duty. Beyond steering an
+`module.md`'s `description` frontmatter does double duty. Beyond steering an
 agent that *already has* the plugin, it is the canonical capability summary a
 **discovery agent** reads to decide whether this plugin fits a need it is trying
 to solve — when we one day index the catalog for such agents to search, this is
@@ -161,6 +168,69 @@ format is specified in the Source Cmd repo
 
 ---
 
+## Catalog modules
+
+A **catalog module** is a reusable way of doing a kind of job: walking
+someone through steps, keeping a list together, booking on the owner's
+behalf. A blueprint names the ones its job uses (format 5's `modules:`), or
+an owner adds one to any agent; it grants nothing. The Keep puts each one's
+essentials in the agent's startup instructions, under "Ways of working",
+and serves its details on demand (`keepcmd help <id>`).
+
+They're job knowledge, never the Keep's mechanics: the Keep's own built-in
+modules teach how to use a screen, a speaker, a chat or a connection, and
+change with Keep Cmd. A catalog module says what to do with them in words
+("works best with a screen: put the current step on it"), never a `keepcmd`
+command.
+
+```
+modules/<namespace>/<slug>/
+  module.md         # the module, and the only file in its folder
+```
+
+```markdown
+---
+id: sourcecmd/lists
+version: 1.0.0
+name: Lists
+summary: Keeping a list together with people (shopping, packing, chores); add, tick off, read back
+---
+The essentials: what an agent needs to act. No heading of their own (the
+Keep heads them with the name).
+<!-- details -->
+### Edge cases
+The details, fetched when needed.
+```
+
+The index builder checks each one the way a Keep does before it stores it,
+so a module every Keep would refuse never ships:
+
+- front matter with exactly `id`, `version`, `name` and `summary`; `id` is
+  its folder (`<namespace>/<slug>`), `version` plain semver;
+- `name` at most 60 bytes and `summary` at most 200, each one line;
+- essentials at most 1,600 bytes, details at most 16 KB, the file at most
+  20 KB, UTF-8 with no control characters;
+- `module.md` alone in its folder.
+
+A published module version is never changed: a change is a new version.
+Agents stay pinned to the version they got until their owner moves them.
+
+| Id | What it's for |
+|---|---|
+| `sourcecmd/step_by_step` | Walking someone through a procedure, one step at a time |
+| `sourcecmd/lists` | Keeping a list together: add, tick off, read back, group |
+| `sourcecmd/timeline` | Planning backward from a deadline across several tasks |
+| `sourcecmd/directory` | Knowing who and what people mean by their names for them |
+| `sourcecmd/ledger` | A dated log of events, called back when relevant |
+| `sourcecmd/transactions` | Booking, sending or changing things on the owner's behalf |
+| `sourcecmd/research` | Answering from sources: search, read, compare, cite, date |
+| `sourcecmd/panel` | Sharing a chat with other agents who each bring a view |
+| `sourcecmd/safety` | Topics where a wrong answer hurts: standard guidance, never guess |
+
+The build's tests: `python3 -m unittest discover -s tests`.
+
+---
+
 ## Releases
 
 Keeps fetch the catalog from **https://get.keepcmd.com/plugins/**
@@ -197,11 +267,19 @@ this tree?" is answerable by rebuilding and comparing hashes.
       "description": "Read and write files in Google Drive…",
       "auth_scheme": "oauth2_user",
       "manifest_schema": 2,
-      "min_daemon_version": "1.1.0",
+      "min_daemon_version": "0.1.58",
       "files": {
         "manifest.yaml": "<sha256 hex>",
-        "skill.md": "<sha256 hex>"
+        "module.md": "<sha256 hex>"
       }
+    }
+  },
+  "modules": {
+    "sourcecmd/lists": {
+      "version": "1.0.0",
+      "name": "Lists",
+      "summary": "Keeping a list together…",
+      "files": {"module.md": "<sha256 hex>"}
     }
   }
 }

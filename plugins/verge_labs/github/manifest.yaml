@@ -6,8 +6,12 @@ description: |
   Read and write GitHub issues, pull requests, files, and commits via the
   GitHub REST API. One connection = one primary owner/repo. For multiple
   repos create multiple connections backed by the same plugin type.
-version: 0.1.4
+version: 0.2.0
 manifest_schema: 2
+# 0.1.58 is the first Keep Cmd that reads a plugin's module.md (D-474
+# phase 5; skill.md is no longer read). An older Keep refuses the plugin
+# plainly instead of running it without its instructions.
+min_daemon_version: "0.1.58"
 
 config_schema:
   type: object

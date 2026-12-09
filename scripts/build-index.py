@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build index.json from the plugins/ tree.
+"""Build index.json from the plugins/ and modules/ trees.
 
 The index is the only file the hearth CLI parses when installing from this
 catalog. It names every plugin, its current version, and the sha256 of each
@@ -17,8 +17,20 @@ The index is NOT committed. It is generated at release time and uploaded as
 a release asset next to catalog.tar.gz. A committed index can silently drift
 from the manifests it describes; a generated one cannot.
 
+The index has two sections:
+
+  * plugins: every plugins/<namespace>/<name>/ with its manifest.yaml and,
+    optionally, its module.md (the agent-facing instructions; a plugin's
+    skill.md, the old name, is refused);
+  * modules: the catalog modules (D-474 phase 5), reusable ways of doing a
+    kind of job that a blueprint names or an owner adds to an agent. Each is
+    modules/<namespace>/<slug>/module.md and nothing else, checked the way a
+    Keep checks one before it stores it (internal/agentmodules/catalog.go in
+    the Source Cmd repo): a catalog a Keep would refuse is never built.
+
 Usage:
     scripts/build-index.py <catalog_version> [output_path]
+    scripts/build-index.py --check     # validate only, write nothing
 """
 
 import hashlib
@@ -36,11 +48,32 @@ INDEX_SCHEMA = 1
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGINS_DIR = os.path.join(REPO_ROOT, "plugins")
+MODULES_DIR = os.path.join(REPO_ROOT, "modules")
+
+# A plugin's agent-facing instructions: its plugin module. Keeps read only
+# this name (D-474 phase 5).
+MODULE_FILE = "module.md"
+# The old name, which no Keep reads any more: a plugin still shipping it
+# would install and run without its instructions, so it fails the build.
+OLD_SKILL_FILE = "skill.md"
 
 # Files we publish for a plugin. Anything else in the directory is ignored
 # rather than silently shipped — an author's scratch notes or editor backups
 # must not become part of a signed artifact.
-PUBLISHED_FILES = ("manifest.yaml", "skill.md")
+PUBLISHED_FILES = ("manifest.yaml", MODULE_FILE)
+
+# A catalog module's caps, as the Keep's (internal/agentmodules/catalog.go):
+# a module over any of them is refused by every Keep's sync and by
+# releasetool check-index, so it fails here first. Sizes are bytes of UTF-8.
+MODULE_ESSENTIALS_MAX = 1600
+MODULE_DETAILS_MAX = 16 << 10
+MODULE_NAME_MAX = 60
+MODULE_SUMMARY_MAX = 200
+MODULE_FILE_MAX = 20 << 10
+MODULE_FRONT_MATTER = ("id", "version", "name", "summary")
+DETAILS_MARKER = "<!-- details -->"
+MODULE_ID_RE = re.compile(r"^[a-z0-9_][a-z0-9_-]{0,39}/[a-z0-9_][a-z0-9_-]{0,63}$")
+SEMVER_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 
 
 def sha256_file(path):
@@ -157,21 +190,21 @@ def validate_verbs(slug, manifest):
                 sys.exit("%s: verb %r %s is missing its url" % (slug, name, what))
 
 
-def check_skill_coverage(slug, manifest, plugin_dir):
-    """Report verbs the plugin's skill.md never mentions.
+def check_module_coverage(slug, manifest, plugin_dir):
+    """Report verbs the plugin's module.md never mentions.
 
-    A verb reaches an agent as a name in a list and nothing more. skill.md is
+    A verb reaches an agent as a name in a list and nothing more. module.md is
     the only place it gets an example, an argument shape, or a warning about
-    the trap in it — so a verb the skill doesn't mention is one the agent will
-    either ignore or use wrong. Worse, a skill written before the verb existed
-    often steers *away* from it: google_calendar_oauth's datetime rules told
-    agents every datetime needs an offset for months after create_all_day_event
-    shipped needing plain dates.
+    the trap in it — so a verb the module doesn't mention is one the agent
+    will either ignore or use wrong. Worse, a module written before the verb
+    existed often steers *away* from it: google_calendar_oauth's datetime
+    rules told agents every datetime needs an offset for months after
+    create_all_day_event shipped needing plain dates.
 
     Nothing else catches this. Adding a verb touches only manifest.yaml, and
     the index builder happily publishes and signs the result.
 
-    Warns rather than fails. skill.md is documented as optional and a release
+    Warns rather than fails. module.md is documented as optional and a release
     shouldn't be blocked on prose — but main() re-prints these at the end, so
     a warning can't quietly scroll past in a long build.
     """
@@ -181,21 +214,21 @@ def check_skill_coverage(slug, manifest, plugin_dir):
     if not verbs:
         return warnings
 
-    skill_path = os.path.join(plugin_dir, "skill.md")
-    if not os.path.isfile(skill_path):
-        warnings.append("%s: no skill.md — %d verbs ship with no agent "
-                        "guidance at all" % (slug, len(verbs)))
+    module_path = os.path.join(plugin_dir, MODULE_FILE)
+    if not os.path.isfile(module_path):
+        warnings.append("%s: no %s — %d verbs ship with no agent "
+                        "guidance at all" % (slug, MODULE_FILE, len(verbs)))
         return warnings
 
-    with open(skill_path) as f:
-        skill = f.read()
+    with open(module_path) as f:
+        module = f.read()
 
     # Word-boundary match so `lock` doesn't count as covered by `unlock`.
     missing = [v for v in verbs
-               if not re.search(r"\b%s\b" % re.escape(v), skill)]
+               if not re.search(r"\b%s\b" % re.escape(v), module)]
     if missing:
-        warnings.append("%s: skill.md never mentions %s"
-                        % (slug, ", ".join(missing)))
+        warnings.append("%s: %s never mentions %s"
+                        % (slug, MODULE_FILE, ", ".join(missing)))
     return warnings
 
 
@@ -231,6 +264,10 @@ def build_entry(slug, plugin_dir):
 
     validate_verbs(slug, manifest)
 
+    if os.path.exists(os.path.join(plugin_dir, OLD_SKILL_FILE)):
+        sys.exit("%s: ships %s, which no Keep reads any more; rename it %s "
+                 "(D-474 phase 5)" % (slug, OLD_SKILL_FILE, MODULE_FILE))
+
     files = {}
     for filename in PUBLISHED_FILES:
         path = os.path.join(plugin_dir, filename)
@@ -248,42 +285,194 @@ def build_entry(slug, plugin_dir):
         entry["auth_scheme"] = manifest["auth_scheme"]
     if manifest.get("min_daemon_version"):
         entry["min_daemon_version"] = str(manifest["min_daemon_version"])
-    return entry, check_skill_coverage(slug, manifest, plugin_dir)
+    return entry, check_module_coverage(slug, manifest, plugin_dir)
 
 
-def main():
-    if len(sys.argv) < 2:
-        sys.exit(__doc__)
-    catalog_version = sys.argv[1]
-    out_path = sys.argv[2] if len(sys.argv) > 2 else os.path.join(REPO_ROOT, "index.json")
+def has_control(text):
+    """A control character other than a newline or a tab (or DEL)."""
+    return any((ord(c) < 0x20 and c not in "\n\t") or ord(c) == 0x7F
+               for c in text)
 
+
+def one_line(field, value, cap):
+    if not isinstance(value, str) or value.strip() == "":
+        return ["%s is required" % field]
+    if len(value.encode()) > cap:
+        return ["%s is %d bytes; at most %d" % (field, len(value.encode()), cap)]
+    if any(c in value for c in "\n\r\t") or has_control(value):
+        return ["%s is one line of text" % field]
+    return []
+
+
+def parse_module(raw):
+    """Parse a catalog module's module.md as the Keep does.
+
+    Returns (module, problems): module is {id, version, name, summary,
+    essentials, details} when problems is empty. Mirrors
+    ParseCatalogModule (internal/agentmodules/catalog.go): front matter with
+    exactly id, version, name and summary; then the essentials (no heading of
+    their own: the Keep heads them with the name); then, optionally, the
+    details marker and the details. The text is the catalog's, never a
+    template.
+    """
+    if len(raw) > MODULE_FILE_MAX:
+        return None, ["module.md is %d bytes; at most %d" % (len(raw), MODULE_FILE_MAX)]
+    try:
+        s = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None, ["module.md isn't UTF-8"]
+    s = s.replace("\r\n", "\n")
+    if not s.startswith("---\n"):
+        return None, ["module.md has no front matter"]
+    end = s.find("\n---\n", 4)
+    if end < 0:
+        return None, ["module.md's front matter isn't closed"]
+    front, body = s[4:end], s[end + len("\n---\n"):]
+    try:
+        # BaseLoader reads every scalar as text, as the Keep's string fields
+        # do: version 1.0.0 stays "1.0.0" and never becomes a number.
+        fm = yaml.load(front, Loader=yaml.BaseLoader)
+    except yaml.YAMLError:
+        fm = None
+    if not isinstance(fm, dict) or set(fm) - set(MODULE_FRONT_MATTER):
+        return None, ["module.md's front matter: want id, version, name and summary only"]
+    problems = []
+    if not isinstance(fm.get("id"), str) or not MODULE_ID_RE.match(fm["id"]):
+        problems.append("id must be <namespace>/<slug>, lowercase")
+    if not isinstance(fm.get("version"), str) or not SEMVER_RE.match(fm["version"]):
+        problems.append("version must be semver (1.0.0)")
+    problems += one_line("name", fm.get("name"), MODULE_NAME_MAX)
+    problems += one_line("summary", fm.get("summary"), MODULE_SUMMARY_MAX)
+    essentials, found, details = body.partition(DETAILS_MARKER)
+    essentials, details = essentials.strip(), details.strip()
+    if essentials == "":
+        problems.append("no essentials")
+    elif len(essentials.encode()) > MODULE_ESSENTIALS_MAX:
+        problems.append("the essentials are %d bytes; at most %d"
+                        % (len(essentials.encode()), MODULE_ESSENTIALS_MAX))
+    if found and details == "":
+        problems.append("a details marker with no details")
+    if DETAILS_MARKER in details:
+        problems.append("more than one details marker")
+    if len(details.encode()) > MODULE_DETAILS_MAX:
+        problems.append("the details are %d bytes; at most %d"
+                        % (len(details.encode()), MODULE_DETAILS_MAX))
+    if has_control(essentials) or has_control(details):
+        problems.append("the text holds a control character")
+    if problems:
+        return None, problems
+    return {"id": fm["id"], "version": fm["version"], "name": fm["name"],
+            "summary": fm["summary"], "essentials": essentials,
+            "details": details}, []
+
+
+def discover_modules():
+    """Yield (id, directory) for every modules/<namespace>/<slug>/."""
+    if not os.path.isdir(MODULES_DIR):
+        return
+    for namespace in sorted(os.listdir(MODULES_DIR)):
+        ns_dir = os.path.join(MODULES_DIR, namespace)
+        if not os.path.isdir(ns_dir):
+            sys.exit("modules/%s: only folders belong in modules/" % namespace)
+        for slug in sorted(os.listdir(ns_dir)):
+            module_dir = os.path.join(ns_dir, slug)
+            if not os.path.isdir(module_dir):
+                sys.exit("modules/%s/%s: only folders belong in modules/%s/"
+                         % (namespace, slug, namespace))
+            yield "%s/%s" % (namespace, slug), module_dir
+
+
+def build_module_entry(module_id, module_dir):
+    """The index entry for one catalog module, or exit naming what's wrong.
+
+    The entry repeats the file's version, name and summary, so a Keep can
+    list modules without the tarball; the Keep refuses an entry whose file
+    says otherwise, so both come from the one file here.
+    """
+    where = "modules/%s" % module_id
+    if not MODULE_ID_RE.match(module_id):
+        sys.exit("%s: the folder must be <namespace>/<slug>, lowercase letters, "
+                 "digits, _ and -" % where)
+    extra = sorted(set(os.listdir(module_dir)) - {MODULE_FILE})
+    if extra:
+        sys.exit("%s: a module is %s alone; also found %s"
+                 % (where, MODULE_FILE, ", ".join(extra)))
+    path = os.path.join(module_dir, MODULE_FILE)
+    if not os.path.isfile(path):
+        sys.exit("%s: no %s" % (where, MODULE_FILE))
+    with open(path, "rb") as f:
+        raw = f.read()
+    module, problems = parse_module(raw)
+    if problems:
+        sys.exit("%s/%s: %s" % (where, MODULE_FILE, "; ".join(problems)))
+    if module["id"] != module_id:
+        sys.exit("%s/%s: its id is %r; must equal its folder, %s"
+                 % (where, MODULE_FILE, module["id"], module_id))
+    entry = {
+        "version": module["version"],
+        "name": module["name"],
+        "summary": module["summary"],
+        "files": {MODULE_FILE: hashlib.sha256(raw).hexdigest()},
+    }
+    return entry, module
+
+
+def build_index(catalog_version):
+    """The index, and the module coverage warnings."""
     plugins = {}
-    skill_warnings = []
+    module_warnings = []
     for slug, plugin_dir in discover_plugins():
         plugins[slug], warnings = build_entry(slug, plugin_dir)
-        skill_warnings.extend(warnings)
+        module_warnings.extend(warnings)
 
     if not plugins:
         sys.exit("no plugins found under %s" % PLUGINS_DIR)
+
+    modules = {}
+    for module_id, module_dir in discover_modules():
+        modules[module_id], module = build_module_entry(module_id, module_dir)
+        print("  module %s %s: essentials %d bytes, details %d bytes"
+              % (module_id, module["version"], len(module["essentials"].encode()),
+                 len(module["details"].encode())))
 
     index = {
         "schema": INDEX_SCHEMA,
         "catalog_version": catalog_version,
         "plugins": plugins,
     }
+    # Keeps before D-474 phase 5 ignore the key; an index with no modules
+    # leaves it out, as the Keep's own encoding does.
+    if modules:
+        index["modules"] = modules
+    return index, module_warnings
 
-    body = json.dumps(index, indent=2, sort_keys=True) + "\n"
-    with open(out_path, "w", newline="\n") as f:
-        f.write(body)
 
-    print("wrote %s (%d plugins, catalog_version=%s)"
-          % (out_path, len(plugins), catalog_version))
+def main():
+    args = sys.argv[1:]
+    check_only = args[:1] == ["--check"]
+    if not args:
+        sys.exit(__doc__)
+    catalog_version = "0" if check_only else args[0]
+    out_path = args[1] if len(args) > 1 and not check_only else os.path.join(REPO_ROOT, "index.json")
+
+    index, module_warnings = build_index(catalog_version)
+
+    if check_only:
+        print("ok (%d plugins, %d modules)"
+              % (len(index["plugins"]), len(index.get("modules", {}))))
+    else:
+        body = json.dumps(index, indent=2, sort_keys=True) + "\n"
+        with open(out_path, "w", newline="\n") as f:
+            f.write(body)
+        print("wrote %s (%d plugins, %d modules, catalog_version=%s)"
+              % (out_path, len(index["plugins"]), len(index.get("modules", {})),
+                 catalog_version))
 
     # Last thing on screen, so it's still visible when the release script
-    # hands back. These don't block the build — see check_skill_coverage.
-    if skill_warnings:
-        print("\nskill coverage warnings (%d):" % len(skill_warnings))
-        for w in skill_warnings:
+    # hands back. These don't block the build — see check_module_coverage.
+    if module_warnings:
+        print("\nmodule coverage warnings (%d):" % len(module_warnings))
+        for w in module_warnings:
             print("  " + w)
 
 
