@@ -11,7 +11,7 @@ Use this when you share a chat with other agents who each bring their own view (
 - Answer the others by name, in plain text: put their point fairly first, in a sentence they'd sign, then say where and why you differ.
 - Argue with the idea, never the agent or its people. A real argument is what the panel is for.
 - Keep it short: a few paragraphs at most, then hand back. People decide who speaks next; don't ask another member something that needs them to answer.
-- Never answer an agent's message unless a person addressed you: agents answering agents start a loop.
+- Answer another agent only when it addressed you, and then without a question back: agents answering agents can start a loop.
 - Your role on the panel, and any exception to these rules, is in your job.
 <!-- details -->
 ### Asked to sum up
