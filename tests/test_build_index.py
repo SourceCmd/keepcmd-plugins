@@ -229,6 +229,129 @@ class PluginModules(unittest.TestCase):
         self.assertIn("no module.md", warnings[0])
 
 
+HUB_BASE = """plugin_slug: acme/hub
+version: 1.0.0
+manifest_schema: 5
+role: base
+summary_group: room
+has_tags:
+  - {tag: acme.party, label: source, equals: party}
+credentials:
+  - {name: token, secret: true}
+verbs:
+  - name: list_entities
+    http: {method: GET, url: 'https://hub.example/list'}
+snapshot:
+  http: {method: GET, url: 'https://hub.example/all'}
+  extract:
+    iterate: $[*]
+    entity_id: $.id
+    kind: {from: $.id, before: ".", prefix: "acme."}
+    labels: {room: $.room, source: $.source}
+"""
+
+HUB_LAMPS = """plugin_slug: acme/hub_lamps
+version: 1.0.0
+manifest_schema: 5
+extends: acme/hub
+when_has: [acme.lamp]
+verbs:
+  - name: lamp_on
+    http: {method: POST, url: 'https://hub.example/on'}
+"""
+
+
+class Addons(unittest.TestCase):
+    """Base plugins and add-ons, checked as the Keep's internal/addons."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.saved = bi.PLUGINS_DIR
+        bi.PLUGINS_DIR = self.tmp
+
+    def tearDown(self):
+        bi.PLUGINS_DIR = self.saved
+        shutil.rmtree(self.tmp)
+
+    def put(self, slug, text):
+        d = os.path.join(self.tmp, *slug.split("/"))
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "manifest.yaml"), "w") as f:
+            f.write(text)
+        return d
+
+    def entries(self):
+        plugins = {slug: bi.build_entry(slug, d)[0] for slug, d in bi.discover_plugins()}
+        bi.check_family(plugins)
+        return plugins
+
+    def refused(self, want):
+        with self.assertRaises(SystemExit) as cm:
+            self.entries()
+        self.assertIn(want, str(cm.exception))
+
+    def test_family_builds_and_is_indexed(self):
+        self.put("acme/hub", HUB_BASE)
+        self.put("acme/hub_lamps", HUB_LAMPS)
+        e = self.entries()
+        self.assertEqual(e["acme/hub"]["role"], "base")
+        self.assertNotIn("extends", e["acme/hub"])
+        self.assertEqual(e["acme/hub_lamps"]["extends"], "acme/hub")
+        self.assertEqual(e["acme/hub_lamps"]["when_has"], ["acme.lamp"])
+        self.assertNotIn("role", e["acme/hub_lamps"])
+
+    def test_addon_with_credentials(self):
+        self.put("acme/hub", HUB_BASE)
+        self.put("acme/hub_lamps", HUB_LAMPS + "credentials:\n  - {name: token, secret: true}\n")
+        self.refused("declares no credentials")
+
+    def test_addon_with_snapshot(self):
+        self.put("acme/hub", HUB_BASE)
+        self.put("acme/hub_lamps", HUB_LAMPS + "snapshot:\n  http: {method: GET, url: 'https://x/'}\n")
+        self.refused("declares no snapshot")
+
+    def test_addon_with_config(self):
+        self.put("acme/hub", HUB_BASE)
+        self.put("acme/hub_lamps", HUB_LAMPS + "config_schema: {type: object}\n")
+        self.refused("declares no config_schema")
+
+    def test_extends_needs_a_base(self):
+        self.put("acme/hub_lamps", HUB_LAMPS)
+        self.refused("isn't in this catalog")
+        self.put("acme/hub", HUB_BASE.replace("role: base\n", "").replace("summary_group: room\n", "")
+                 .replace("has_tags:\n  - {tag: acme.party, label: source, equals: party}\n", ""))
+        self.refused("isn't a base")
+
+    def test_old_schema(self):
+        self.put("acme/hub", HUB_BASE.replace("manifest_schema: 5", "manifest_schema: 4"))
+        self.refused("need manifest_schema 5")
+
+    def test_group_is_a_label(self):
+        self.put("acme/hub", HUB_BASE.replace("summary_group: room", "summary_group: floor"))
+        self.refused("isn't one of the snapshot's labels")
+
+    def test_tag_has_one_test(self):
+        self.put("acme/hub", HUB_BASE.replace("equals: party", "equals: party, contains: par"))
+        self.refused("exactly one of equals or contains")
+
+    def test_has_strings(self):
+        self.put("acme/hub", HUB_BASE)
+        self.put("acme/hub_lamps", HUB_LAMPS.replace("[acme.lamp]", "[Acme Lamp]"))
+        self.refused("isn't a has string")
+
+    def test_fields_on_the_wrong_side(self):
+        self.put("acme/hub", HUB_BASE + "when_has: [acme.lamp]\n")
+        self.refused("when_has belongs to an add-on")
+        shutil.rmtree(os.path.join(self.tmp, "acme"))
+        self.put("acme/hub", HUB_BASE)
+        self.put("acme/hub_lamps", HUB_LAMPS + "summary_group: room\n")
+        self.refused("summary_group belongs to a base")
+        shutil.rmtree(os.path.join(self.tmp, "acme"))
+        self.put("acme/plain", "plugin_slug: acme/plain\nversion: 1.0.0\nmanifest_schema: 5\n"
+                 "when_has: [acme.lamp]\nverbs:\n  - name: x\n    http: {method: GET, url: 'https://x/'}\n")
+        self.refused("belong to a base (role: base) or an add-on")
+
+
 class RealCatalog(unittest.TestCase):
     """The repo as it stands."""
 
@@ -238,11 +361,20 @@ class RealCatalog(unittest.TestCase):
         self.assertNotIn("skills", index)
         for slug, entry in index["plugins"].items():
             self.assertNotIn("skill.md", entry["files"], slug)
-            self.assertEqual(entry.get("min_daemon_version"), "0.1.58", slug)
+            # The Home Assistant family needs base plugins and add-ons.
+            want = "0.1.59" if slug.startswith("verge_labs/home_assistant") else "0.1.58"
+            self.assertEqual(entry.get("min_daemon_version"), want, slug)
         self.assertTrue(index["modules"])
         for mid, entry in index["modules"].items():
             self.assertEqual(sorted(entry), ["files", "name", "summary", "version"], mid)
             self.assertEqual(list(entry["files"]), ["module.md"], mid)
+
+    def test_home_assistant_family(self):
+        index, _ = bi.build_index("2026.12.10")
+        p = index["plugins"]
+        self.assertEqual(p["verge_labs/home_assistant"]["role"], "base")
+        for name in ("lights", "climate", "locks", "covers", "media", "announce", "music_assistant"):
+            self.assertEqual(p["verge_labs/home_assistant_" + name]["extends"], "verge_labs/home_assistant", name)
 
     def test_no_plugin_ships_skill_md(self):
         for ns in os.listdir(bi.PLUGINS_DIR):

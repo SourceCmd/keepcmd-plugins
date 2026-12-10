@@ -1,27 +1,28 @@
 ---
-name: home-assistant-music-assistant
+name: home_assistant_music_assistant
 description: >
   Use when playing or controlling music through Music Assistant on Home
-  Assistant via a hearth resource connection — putting an artist, album or
+  Assistant, its add-on — putting an artist, album or
   playlist on in a room, pausing, skipping, changing volume, grouping
   speakers, moving music between rooms, or checking what's playing. Covers
   search, the library, transport, volume, multi-room and announcements.
 ---
 
-# Music Assistant (Home Assistant) plugin
+# Music Assistant (Home Assistant)
 
-Invoke via `hearth resource invoke <connection> <verb> '<args-json>'`.
+Invoke via `keepcmd resource invoke <connection> <verb> '<args-json>'`.
 
-`<connection>` is the name shown in your resource list — either the slug
-(e.g. `music_assistant`) or the connection UUID. Both resolve. Examples below
-use `music_assistant`; substitute the connection you were actually granted.
+Your connection is `home_assistant_music_assistant`, an add-on of the
+house's Home Assistant connection: it uses that connection's address and
+token. Its `list_entities` (`{"kind":"ha.media_player","area":"Kitchen"}`)
+finds speakers by room.
 
 ## Passing arguments
 
 Args are **one JSON object**, quoted as a single shell argument:
 
 ```
-hearth resource invoke music_assistant get_player '{"entity_id":"media_player.kitchen"}'
+keepcmd resource invoke home_assistant_music_assistant get_player '{"entity_id":"media_player.kitchen"}'
 ```
 
 `limit`, `offset` and `position_seconds` are integers; `volume_level` is a
@@ -34,7 +35,7 @@ outer object.
 ## The one that will bite you: volume is 0.0 to 1.0
 
 ```
-hearth resource invoke music_assistant set_volume '{"entity_id":"media_player.kitchen","volume_level":0.35}'
+keepcmd resource invoke home_assistant_music_assistant set_volume '{"entity_id":"media_player.kitchen","volume_level":0.35}'
 ```
 
 `volume_level` is a **fraction**, not a percentage. `0.35` is a normal
@@ -53,7 +54,7 @@ to 0 loses it.
 ## Finding the speakers
 
 ```
-hearth resource invoke music_assistant list_players
+keepcmd resource invoke home_assistant_music_assistant list_players
 ```
 
 This returns **every entity Home Assistant knows about**, which on a real
@@ -66,7 +67,7 @@ Once you know which speaker you want, use `get_player` — it is one entity
 instead of hundreds:
 
 ```
-hearth resource invoke music_assistant get_player '{"entity_id":"media_player.kitchen"}'
+keepcmd resource invoke home_assistant_music_assistant get_player '{"entity_id":"media_player.kitchen"}'
 ```
 
 Match a room by `friendly_name`, case-insensitively. If nothing matches, say
@@ -79,7 +80,7 @@ music in the wrong room at 7am is a real cost.
 `media_artist`, `media_album_name`. For what comes *after* it:
 
 ```
-hearth resource invoke music_assistant get_queue '{"entity_id":"media_player.kitchen"}'
+keepcmd resource invoke home_assistant_music_assistant get_queue '{"entity_id":"media_player.kitchen"}'
 ```
 
 `get_queue` returns `current_item` and `next_item`. Use it for "what's coming
@@ -93,7 +94,7 @@ the track changes.
 everything it is connected to, so the common request needs no lookup first:
 
 ```
-hearth resource invoke music_assistant play_media '{
+keepcmd resource invoke home_assistant_music_assistant play_media '{
   "entity_id": "media_player.kitchen",
   "media_id": "Big Thief"
 }'
@@ -129,12 +130,12 @@ is worse than letting Music Assistant work it out.
 
 ## Search and the library
 
-Both need `config_entry_id` set on the connection. If it isn't, the call
-fails naming that field — that is a person's job to fix in the connection
-settings, not something to retry.
+Both look up Music Assistant's own id in Home Assistant first, on their
+own. If that fails (Music Assistant is stopped or gone), they fail; say so
+rather than retrying.
 
 ```
-hearth resource invoke music_assistant search '{"name":"hounds of love"}'
+keepcmd resource invoke home_assistant_music_assistant search '{"name":"hounds of love"}'
 ```
 
 Results are **grouped by type**: `artists`, `albums`, `tracks`, `playlists`,
@@ -147,7 +148,7 @@ need to know something exists before promising it. For "play some Radiohead",
 skip it.
 
 ```
-hearth resource invoke music_assistant browse_library '{"media_type":"album","limit":50}'
+keepcmd resource invoke home_assistant_music_assistant browse_library '{"media_type":"album","limit":50}'
 ```
 
 `browse_library` lists what is **in the library** — `media_type` is required
@@ -161,11 +162,11 @@ Search reaches the streaming providers; browse_library is the collection.
 ## Transport
 
 ```
-hearth resource invoke music_assistant play     '{"entity_id":"media_player.kitchen"}'
-hearth resource invoke music_assistant pause    '{"entity_id":"media_player.kitchen"}'
-hearth resource invoke music_assistant next_track '{"entity_id":"media_player.kitchen"}'
-hearth resource invoke music_assistant previous_track '{"entity_id":"media_player.kitchen"}'
-hearth resource invoke music_assistant seek '{"entity_id":"media_player.kitchen","position_seconds":45}'
+keepcmd resource invoke home_assistant_music_assistant play     '{"entity_id":"media_player.kitchen"}'
+keepcmd resource invoke home_assistant_music_assistant pause    '{"entity_id":"media_player.kitchen"}'
+keepcmd resource invoke home_assistant_music_assistant next_track '{"entity_id":"media_player.kitchen"}'
+keepcmd resource invoke home_assistant_music_assistant previous_track '{"entity_id":"media_player.kitchen"}'
+keepcmd resource invoke home_assistant_music_assistant seek '{"entity_id":"media_player.kitchen","position_seconds":45}'
 ```
 
 `play` only resumes what is loaded — an idle speaker with an empty queue has
@@ -183,8 +184,8 @@ seconds") need `media_position` from `get_player` first.
 ## Shuffle and repeat are different types
 
 ```
-hearth resource invoke music_assistant set_shuffle '{"entity_id":"...","shuffle":true}'
-hearth resource invoke music_assistant set_repeat  '{"entity_id":"...","repeat":"all"}'
+keepcmd resource invoke home_assistant_music_assistant set_shuffle '{"entity_id":"...","shuffle":true}'
+keepcmd resource invoke home_assistant_music_assistant set_repeat  '{"entity_id":"...","repeat":"all"}'
 ```
 
 `shuffle` is a **boolean**. `repeat` is a **string**: `off`, `one` (this
@@ -199,7 +200,7 @@ with me." The source room goes quiet, the destination picks up where it left
 off:
 
 ```
-hearth resource invoke music_assistant transfer_queue '{
+keepcmd resource invoke home_assistant_music_assistant transfer_queue '{
   "entity_id": "media_player.study",
   "source_player": "media_player.kitchen"
 }'
@@ -215,7 +216,7 @@ downstairs." `entity_id` is the leader; the members follow it and stop
 whatever they were playing:
 
 ```
-hearth resource invoke music_assistant join_players '{
+keepcmd resource invoke home_assistant_music_assistant join_players '{
   "entity_id": "media_player.kitchen",
   "members_json": "[\"media_player.dining_room\",\"media_player.hall\"]"
 }'
@@ -231,7 +232,7 @@ rather than reporting a hang.
 ## Announcements are not speech
 
 ```
-hearth resource invoke music_assistant play_announcement '{
+keepcmd resource invoke home_assistant_music_assistant play_announcement '{
   "entity_id": "media_player.kitchen",
   "url": "http://homeassistant.local:8123/local/doorbell.mp3"
 }'
@@ -269,8 +270,8 @@ for anything:
   the same id.
 - **400 on `set_volume`** — almost always a percentage. It is 0.0–1.0.
 - **400 on `set_repeat`** — `repeat` must be `off`, `one` or `all`.
-- **A missing `config_entry_id`** — only `search` and `browse_library` need it.
-  Everything else works without; say so rather than declaring the connection
-  broken.
+- **`search` or `browse_library` fail but playback works** — Music
+  Assistant's id couldn't be looked up. Playing by name still works; say so
+  rather than declaring the connection broken.
 - **401** — the Home Assistant token is invalid or revoked. A person has to
   issue a new one; there is no retry that helps.

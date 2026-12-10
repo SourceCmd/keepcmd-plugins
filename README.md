@@ -32,10 +32,16 @@ copy its slug, and install it. There is no `keepcmd plugin search` yet.
 | `verge_labs/google_drive` | Google Drive (Service Account) | Service account | Same, for Workspace-wide access. |
 | `verge_labs/google_people_oauth` | Google Contacts | OAuth | Look up family, neighbours, the plumber, the kids' school. |
 | `verge_labs/google_people` | Google People (Service Account) | Service account | Look up people in a Workspace organization. |
-| `verge_labs/home_assistant` | Home Assistant | API key | Control Home Assistant entities — lights, scenes, climate. |
+| `verge_labs/home_assistant` | Home Assistant (connection only) | API key (an administrator's) | The connection to Home Assistant, shared by its add-ons: read state, list entities by kind and room, call any service (asks). Its add-ons choose what agents can control. |
+| `verge_labs/home_assistant_lights` | Lights | Home Assistant's | Add-on: lights, switches, fans, brightness, scenes. |
+| `verge_labs/home_assistant_climate` | Climate | Home Assistant's | Add-on: thermostat target and mode. |
+| `verge_labs/home_assistant_locks` | Locks | Home Assistant's | Add-on: lock and unlock (both ask). |
+| `verge_labs/home_assistant_covers` | Covers | Home Assistant's | Add-on: blinds, shades, garage doors. |
+| `verge_labs/home_assistant_media` | Media | Home Assistant's | Add-on: transport, volume and power of media players. |
+| `verge_labs/home_assistant_announce` | Announce | Home Assistant's | Add-on: speak on voice satellites. |
 | `verge_labs/sonos` | Sonos | OAuth | Play, pause, skip, set volume, start favourites and playlists, group rooms. |
 | `verge_labs/spotify` | Spotify | OAuth (your own app) | Search Spotify and play it, control transport and volume, move playback between devices. |
-| `verge_labs/home_assistant_music_assistant` | Music Assistant | API key | Play music by name on any speaker Home Assistant drives, per-room volume, grouping, move music between rooms. |
+| `verge_labs/home_assistant_music_assistant` | Music Assistant | Home Assistant's | Add-on: play music by name on any speaker Home Assistant drives, per-room volume, grouping, move music between rooms. |
 | `verge_labs/github` | GitHub | API key | Read and write GitHub issues, pull requests, files, and commits. |
 | `verge_labs/club_automation` | Club Automation courts | Email and password (session sign-in) | Find open courts, book and cancel at a club whose member portal runs on Club Automation. Needs a keep with session sign-in (manifest schema 3). |
 | `verge_labs/nixplay` | Nixplay frames | Username and password (session sign-in) | Your Nixplay frames, playlists and albums; put playlists on frames, and send photos to friends' frames (a grandparent's). Nixplay's unofficial web API. Needs manifest schema 3. |
@@ -47,7 +53,7 @@ They overlap, and the right one depends on what the house already runs.
 - **Music Assistant** is the one to reach for if Home Assistant is already in
   the house. It is provider-agnostic — whatever Music Assistant is connected to
   is reachable — plays by name with no search step, drives any speaker HA can
-  drive, and needs nothing but the HA token you may already have.
+  drive, and is an add-on of the Home Assistant connection: no token of its own.
 - **Sonos** talks to Sonos' own cloud. Use it when the speakers are Sonos and
   there is no Home Assistant. It can only start things already saved as Sonos
   favourites or playlists — there is no search.
@@ -165,6 +171,39 @@ the rules view, the approval ask and taint handling all read (a verb without
 one counts as `change`). Club Automation and Nixplay use schema 3; the
 format is specified in the Source Cmd repo
 (`docs/20261030-plugin-session-sign-in-design.md`).
+
+### Base plugins and add-ons (manifest schema 5)
+
+A platform's plugin can be split (D-474 §6b in the Source Cmd repo): a
+**base** (`role: base`) owns the connection (address, credential, sign-in,
+the snapshot) and its generic verbs; an **add-on** (`extends: <base>`) adds
+verbs and its own `module.md`, and runs on its base's connection: it may not
+declare credentials, a snapshot, a session or a config of its own. Installing
+an add-on attaches it to every connection of its base; agents are granted
+add-ons one by one.
+
+- `when_has: [ha.lock]`: the add-on shows only when the base's snapshot has
+  one of these strings. The base's `has` is every entity kind its snapshot
+  finds, plus tags from `has_tags` (`{tag, label, equals | contains}`, tested
+  on a snapshot label). What each string means is the base's to document.
+- `covers: [ha.media_player]`: the kinds an add-on acts on, for the entity
+  summary in an agent's prompt (defaults to `when_has`).
+- `summary_group: area`: the snapshot label a base's entity summary groups
+  by.
+- `kind: {from: $.entity_id, before: ".", prefix: "ha."}`: a snapshot's kind
+  from a field, cut before a separator and prefixed.
+
+The Home Assistant base's `has` strings are `ha.<domain>` for every entity
+domain it finds (`ha.light`, `ha.lock`, `ha.media_player`, ...) and
+`ha.music_assistant` when an entity belongs to the Music Assistant
+integration. It reads rooms through Home Assistant's template API, which
+needs an administrator's token. It can't yet limit itself to the entities
+exposed to Assist: Home Assistant answers that only over its WebSocket API,
+which the Keep's declarative executor doesn't speak.
+
+`scripts/build-index.py` checks these fields as a Keep does and refuses an
+add-on with credentials or a snapshot, or one whose `extends` isn't a base in
+this catalog. The index entry carries `role`, `extends` and `when_has`.
 
 ---
 
