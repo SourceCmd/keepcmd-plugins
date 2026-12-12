@@ -8,11 +8,10 @@ description: |
 
   AUTH: Requires a Google Cloud service account with domain-wide delegation
   enabled in Google Workspace Admin. Not suitable for personal Google accounts
-  or per-user access. For individual user access, use the
-  verge_labs/google_calendar_oauth plugin instead.
+  or per-user access.
 
   One connection = one impersonated Workspace user's calendar.
-version: 0.2.0
+version: 0.2.1
 manifest_schema: 2
 # 0.1.58 is the first Keep Cmd that reads a plugin's module.md (D-474
 # phase 5; skill.md is no longer read). An older Keep refuses the plugin

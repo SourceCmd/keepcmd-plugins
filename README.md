@@ -13,7 +13,7 @@ belonging to one app. GitHub redirects the old name.)
 Install one on your keep with:
 
 ```bash
-keepcmd plugin install verge_labs/google_calendar_oauth
+keepcmd plugin install verge_labs/github
 ```
 
 `keepcmd plugin list`, `uninstall` and `rollback` do the rest. Browsing this
@@ -26,11 +26,8 @@ copy its slug, and install it. There is no `keepcmd plugin search` yet.
 
 | Slug | Name | Auth | What it does |
 |---|---|---|---|
-| `verge_labs/google_calendar_oauth` | Google Calendar | OAuth | Create and manage Google Calendar events. Connects as you. |
 | `verge_labs/google_calendar` | Google Calendar (Service Account) | Service account | Same, for Google Workspace acting as any user. |
-| `verge_labs/google_drive_oauth` | Google Drive | OAuth | Read and write Drive files. Limited to files your agents create or you explicitly open. |
 | `verge_labs/google_drive` | Google Drive (Service Account) | Service account | Same, for Workspace-wide access. |
-| `verge_labs/google_people_oauth` | Google Contacts | OAuth | Look up family, neighbours, the plumber, the kids' school. |
 | `verge_labs/google_people` | Google People (Service Account) | Service account | Look up people in a Workspace organization. |
 | `verge_labs/home_assistant` | Home Assistant (connection only) | API key (an administrator's) | The connection to Home Assistant, shared by its add-ons: read state, list entities by kind and room, call any service (asks). Its add-ons choose what agents can control. |
 | `verge_labs/home_assistant_lights` | Lights | Home Assistant's | Add-on: lights, switches, fans, brightness, scenes. |
@@ -65,10 +62,10 @@ They overlap, and the right one depends on what the house already runs.
 If Home Assistant is running and Music Assistant is installed on it, that plugin
 is usually the least friction and the widest reach.
 
-Pick the **OAuth** variant unless you administer a Google Workspace domain. It
-connects as a single ordinary Google account and needs no domain-wide
-delegation. Each connection authenticates as exactly one account — for a second
-account, make a second connection.
+The Google plugins need a Google Workspace domain you administer: they connect
+with a service account and domain-wide delegation. The per-account OAuth
+versions (Google Calendar, Drive and Contacts) were withdrawn on 2026-12-12,
+when the Keep stopped carrying a built-in Google OAuth app (D-489).
 
 ---
 
@@ -157,8 +154,8 @@ token and nothing needs to be registered by anyone.
 
 A manifest may declare `min_daemon_version`. It means "this plugin needs a
 runtime feature that older keepcmd binaries don't have" — for example
-`verge_labs/google_drive_oauth` uses the `||` fallback operator in its
-templates, which older binaries parse as a literal path. Declaring the floor
+a plugin that uses the `||` fallback operator in its templates needs a
+binary that has it, since older ones parse it as a literal path. Declaring the floor
 turns a confusing runtime error into a refusal at install time telling you to
 update the keep (`keepcmd hub update`).
 

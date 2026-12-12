@@ -10,13 +10,12 @@ description: |
 
   AUTH: Requires a Google Cloud service account with domain-wide delegation
   enabled in Google Workspace Admin. Not suitable for personal Google accounts
-  or per-user access. For individual user access, use the
-  verge_labs/google_drive_oauth plugin instead.
+  or per-user access.
 
   One connection = one impersonated Workspace user's Drive. The existing
   drive scope authorizes the Docs, Sheets, and Slides APIs too — no new
   scope and no change to the domain-wide-delegation config are required.
-version: 0.2.0
+version: 0.2.1
 manifest_schema: 2
 
 # list_folder_contents, create_file and create_folder template
