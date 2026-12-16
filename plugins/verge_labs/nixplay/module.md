@@ -6,7 +6,8 @@ description: >
   "what's showing in the living room", "add the beach photos to the kitchen
   frame", "take that one off". Covers Nixplay frames (online status,
   settings, which playlists each shows), playlists (make, rename, fill,
-  tidy, delete, put on or take off a frame), albums and their photos, and
+  tidy, delete, put on or take off a frame), albums and their photos,
+  playlists shared with the owner (often how a relative's frame is fed), and
   Nixplay friends, whose frames get photos through Nixplay's send-to-friend.
   Through the nixplay plugin, signed in as the owner.
 ---
@@ -37,10 +38,19 @@ for approval, until you've run it.
 - A **frame** shows one or more playlists. `list_frames` gives each
   frame's `id` (its `frame_pk`) and `playlists` (the ids it shows).
 - **Your owner's frames** are the ones `list_frames` lists. **A relative's
-  frame** is on their own Nixplay account: you reach it by sending photos
-  to them as a Nixplay **friend** (`send_to_friends`), and their own
-  settings decide which of their playlists, and so which frame, the photos
-  land on. You can't see or change their frames or playlists.
+  frame** is on their own Nixplay account; you can't see or change it. A
+  photo reaches it one of two ways:
+  - **A shared playlist** (the usual way, and the one to prefer). A
+    relative can share a playlist that their frame shows with your owner,
+    who then adds photos to it as a contributor, as Nixplay's own app does.
+    A frame given as a gift comes with one, often named "<Name>'s Gift".
+    In `list_playlists` it has `sharing.owned: false` (someone else owns
+    it), `sharing.contributors`, sometimes a `giftId`, and `on_frames`
+    empty: `on_frames` lists only your owner's frames. Adding a photo puts
+    it on their frame at its next sync, for everyone who shares it.
+  - **Send to a friend** (`send_to_friends`), when there's no shared
+    playlist for them: their own settings decide which of their playlists,
+    and so which frame, the photo lands on.
 
 ## The verbs
 
@@ -50,7 +60,7 @@ for approval, until you've run it.
 | `frame_status` | whether each frame is online, last seen | no |
 | `frame_settings` | one frame's settings (`frame_pk`) | no |
 | `list_friends` | Nixplay friends: `username`, `fullName`, `type` | no |
-| `list_playlists` | playlists: `id`, `name`, `picture_count`, `on_frames` | no |
+| `list_playlists` | playlists: `id`, `name`, `picture_count`, `on_frames`, `sharing` (owned false: shared with your owner), `giftId` | no |
 | `playlist_slides` | a page of a playlist's slides (`playlist_id`, `size`, `offset`) | no |
 | `list_albums` | albums; no args for your uploads and friends' albums (`kind` takes only `email`, the default, or `web`) | no |
 | `album_photos` | a page of an album's photos (`album_id`, `page`, `limit`) | no |
@@ -76,16 +86,23 @@ plain words what will happen, with names, not ids
 
 People say "Grandma", "Mom's frame", "the kitchen". Match it like this:
 
-1. `list_friends`: match on `fullName` (the name your owner saved them
+1. `list_playlists`: a shared playlist (`sharing.owned: false`) named for
+   them ("Nana Rose's Gift", "Grandma's frame"). If one fits, that's how
+   photos reach their frame; ask your owner once to confirm ("Is
+   'Nana Rose's Gift' the playlist on Grandma's frame?") and note it.
+2. Otherwise `list_friends`: match on `fullName` (the name your owner saved them
    under, like `Nana Rose` or `Dad`). Only `type: "friend"` can be
    sent to; `sent-request` and `received-request` aren't friends yet, and
    `self` is your owner. Use `username` as the id.
-2. Otherwise `list_frames`: match on the frame's `name` or `location`
+3. Otherwise `list_frames`: match on the frame's `name` or `location`
    (`Living Room Frame`, `Kitchen`).
-3. If more than one fits, or none, ask. Remember what your owner tells you
+4. If more than one fits, or none, ask. Remember what your owner tells you
    ("Grandma is Nana Rose") in your notes, so you don't ask again.
 
 ## Sending a photo to a relative's frame
+
+Through their shared playlist when they have one (`add_to_playlist` with
+the photo's picture id); otherwise as a friend:
 
 1. A photo from the chat: see "Photos from the chat" below. A photo
    already on Nixplay: look in
@@ -131,7 +148,11 @@ your folder and your turn names it by its path, such as
 `chat-files/3f9c2a1b7d40/8e1f…-IMG_2041.jpg`. That path is what the
 upload verbs take as `photo`: as written, relative to your folder.
 
-**To a relative's frame** ("put this on Grandma's frame"):
+**To a relative's frame** ("put this on Grandma's frame"): when they have
+a shared playlist (see "Who is Grandma?"), upload straight into it with
+`upload_photo_to_playlist`, exactly as for one of your owner's own frames
+below, and say first that everyone sharing the playlist sees it. Only
+when they have none, send it as a friend:
 
 1. Which photo: the one the person who tagged you just shared. If they
    shared several and said "these", do each; if it's unclear which, ask.
@@ -181,4 +202,9 @@ what you can (a photo already on Nixplay).
   "Receivers aren't found" means the friend list was empty or wrong: check
   `list_friends` again.
 - An ask your owner declined: say they declined; don't try another way.
+- "still wasn't ready" from `send_photo_to_friends` or `upload_photo`: the
+  file reached Nixplay, but a photo uploaded into an album can take a long
+  while to show there, and sometimes never does. Never upload it again
+  (that makes copies). A shared playlist doesn't have this problem:
+  uploads into a playlist show within seconds.
 - Never try to reach Nixplay any other way than these verbs.
