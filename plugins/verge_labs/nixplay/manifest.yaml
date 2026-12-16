@@ -10,7 +10,7 @@ description: |
   session, and your agent never sees either. Nixplay has no public API: this
   uses the one its own web app uses, and may need an update when Nixplay
   changes it.
-version: 0.3.1
+version: 0.3.2
 # Session sign-in (D-415) needs manifest_schema 3; photo uploads (a file
 # argument, chained steps and upload_hosts, D-453) need 4. Older keeps
 # refuse it.

@@ -86,10 +86,13 @@ plain words what will happen, with names, not ids
 
 People say "Grandma", "Mom's frame", "the kitchen". Match it like this:
 
-1. `list_playlists`: a shared playlist (`sharing.owned: false`) named for
-   them ("Nana Rose's Gift", "Grandma's frame"). If one fits, that's how
-   photos reach their frame; ask your owner once to confirm ("Is
-   'Nana Rose's Gift' the playlist on Grandma's frame?") and note it.
+1. `list_playlists`: a shared playlist (`sharing.owned: false`) whose name
+   carries theirs ("Nana Rose's Gift", "Rose and Lynn's frame"). People
+   say "Grandma's frame"; what they mean is the playlist her frame shows,
+   and you can't see her frame, so put it together from the playlist's
+   name: "put this on Rose's frame" means add it to "Nana Rose's Gift".
+   One plain match: use it, naming the playlist in the summary your owner
+   approves, and note it. Several, or only a guess: ask, once.
 2. Otherwise `list_friends`: match on `fullName` (the name your owner saved them
    under, like `Nana Rose` or `Dad`). Only `type: "friend"` can be
    sent to; `sent-request` and `received-request` aren't friends yet, and
