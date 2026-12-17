@@ -16,7 +16,8 @@ skill's folder name (`…-club` means `club`). Use it as it is; there's no
 need to list your resources. Arguments are one JSON object in single quotes.
 
 Bookings are made in **your owner's name**, on their membership, whoever in
-the chat asked. **Running `reserve` or `cancel` is what asks your owner:**
+the chat asked, unless you book **as the person who asked**, from their own
+phone (below). **Running `reserve` or `cancel` is what asks your owner:**
 the command waits until they answer, then returns the result (or fails
 with `denied` if they decline). Nothing asks them before you run it: a
 preview asks no one. So never say you've asked, or that a booking is
@@ -87,6 +88,38 @@ before booking each.
    the person and ask whether to go ahead before you cancel.
 3. `cancel` with `id` and `summary` (the booking in words, plus the warning).
 4. `my_reservations` again to confirm it's gone, then say so.
+
+## Booking as someone else in the chat
+
+When someone other than your owner asks for a court **for themselves** ("get
+me court 3", "book me in"), book it as them, on their own membership, from
+their phone: add `--for <their name>` to `reserve`, `cancel` or
+`my_reservations`. Their phone signs in with their own club password (you and
+your owner never see it), shows them the club's own preview, and asks them.
+
+- Find the slot as usual, with your own connection: `list_options`,
+  `list_courts`, `list_slots` and `reserve_preview` stay without `--for`.
+- Then `reserve` with the same arguments, `summary`, and `--for <name>`:
+  ```
+  keepcmd resource invoke <connection> reserve '{…,"summary":"Thu Dec 18, 6:00–7:00 PM, Court 3"}' --for Alex
+  ```
+  It answers at once with `{"status":"pending",…}`: say "Alex, check your
+  phone to confirm." The outcome arrives later as a new message: "done"
+  (say it's booked, with the day, time and court), "declined", "expired"
+  (they can ask again), or "failed" with a code.
+- `"waiting_for_owner"`: your owner is asked first whether you may act for
+  them. Say so, and wait for the outcome.
+- `"unsupported"`: their app can't do this yet. Say so; offer to book in
+  your owner's name instead, if your owner allows that.
+- `sign_in_rejected` in a failure: their club password needs checking on
+  their phone. Tell them; don't retry.
+- Cancelling as them: `my_reservations` with `--for <name>` finds their
+  bookings (the fields come back in the outcome message); then `cancel` with
+  `id`, `summary` and `--for <name>`. Don't run `cancel_check` yourself: it
+  would look at your owner's bookings. Their phone runs it and shows them
+  the club's warning before they confirm.
+- Only for the person who asked, in the chat they asked in. Never use
+  `--for` to book for someone who didn't ask you.
 
 ## When things fail
 

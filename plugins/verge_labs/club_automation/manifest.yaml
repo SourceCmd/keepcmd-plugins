@@ -7,13 +7,14 @@ description: |
   club whose member portal runs on Club Automation. Signs in as you with your
   portal email and password; the keep holds the session, and your agent never
   sees either. Configure with your club's portal address.
-version: 0.2.0
-# Session sign-in (D-415) needs manifest_schema 3; older keeps refuse it.
-manifest_schema: 3
-# 0.1.58 is the first Keep Cmd that reads a plugin's module.md (D-474
-# phase 5; skill.md is no longer read). An older Keep refuses the plugin
-# plainly instead of running it without its instructions.
-min_daemon_version: "0.1.58"
+version: 0.3.0
+# Session sign-in (D-415) needs manifest_schema 3; the device: block
+# (D-533, a chat-mate's own phone books as them) needs 6.
+manifest_schema: 6
+# 0.1.79 is the first Keep Cmd that reads manifest_schema 6 and can ask a
+# chat-mate's phone to run a verb (D-533..D-535). An older Keep refuses
+# the plugin plainly and keeps the version it has.
+min_daemon_version: "0.1.79"
 auth_scheme: none
 
 config_schema:
@@ -83,6 +84,28 @@ session:
     location_regex: '/login'
     body_regex: 'id="caSignInLoginForm"'
   idle_minutes: 20
+
+# Device runs (D-533): Rally may book or cancel as someone else in a chat
+# from that person's own phone, with the sign-in their phone keeps. The
+# phone runs only these verbs, only at hosts matching hosts_pattern, and
+# shows the club's own preview before asking. Booking may be allowed
+# without asking (the person's choice); cancelling always asks, since a
+# late cancellation can cost money.
+device:
+  hosts_pattern: '^[a-z0-9-]+\.clubautomation\.com$'
+  verbs:
+    reserve:
+      label: Book a court
+      confirm_with: reserve_preview
+      returns: []
+      allow_without_asking: true
+    cancel:
+      label: Cancel a reservation
+      confirm_with: cancel_check
+      returns: []
+    my_reservations:
+      label: See your reservations
+      returns: [date, time, activity, id]
 
 # The booking form's fields, shared by every verb that posts it. The portal
 # expects the whole form each time.
