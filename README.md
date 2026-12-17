@@ -330,6 +330,39 @@ The CLI additionally cross-checks the index's `version` against the extracted
 `manifest.yaml` and refuses on mismatch, so a bad index build fails loudly
 instead of installing something mislabelled.
 
+### History and revocation
+
+At publish time (not here: `publish.sh` in the Source Cmd repo, through
+`releasetool catalog-history`), each plugin's entry gains `previous`: every
+version published before the current one, newest first, with its manifest's
+sha256, kept indefinitely. A bad version is marked `"revoked": true`, and every
+Keep and phone refuses it. Each listed version's manifest is also served alone
+at `plugins/<slug>/<version>/manifest.yaml`, so a phone fetches the one file a
+request names. So a version is never republished with other content: change a
+manifest, bump its version.
+
+## The verb contract's checks
+
+`scripts/build-index.py` (and `--check`) also runs the plugin verb contract's
+catalog checks (`scripts/contract_lint.py`; the Source Cmd repo's
+`docs/20261217-plugin-verb-contract-spec.md`, phase C3). It refuses a manifest
+with an argument of type `url` or `host`; a `hosts` entry that isn't a DNS
+name, or whose `*.` suffix is a public suffix (`*.co.uk`, `*.github.io`; an
+`upload_hosts` `*.` entry too); a schema-6 `device.hosts_pattern` that isn't
+anchored, has an unescaped `.`, or can match an ordinary label before a public
+suffix (`^[a-z0-9-]+\.com$`); and a device verb that isn't declarative, has no
+label, takes a file, or sends a request that isn't `https` or puts an argument
+in a URL's scheme, host or path. It warns about verbs without `returns`.
+
+The public suffix list is `scripts/public_suffix_list.dat`, a pinned copy of
+https://publicsuffix.org/list/public_suffix_list.dat (ICANN and private
+sections; its `VERSION` line says which, and `--check` prints it). Refresh it
+by downloading that URL over it, in a PR of its own.
+
+Tests: `python3 -m unittest discover -s tests`. With `SOURCECMD_REPO` set to a
+Source Cmd checkout, they also run its conformance case for these checks
+(`testdata/plugins/catalog-hosts-public-suffix`).
+
 ---
 
 ## Signing

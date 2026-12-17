@@ -22,6 +22,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location("build_index", os.path.join(ROOT, "scripts", "build-index.py"))
 bi = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bi)
+import contract_lint as cl  # noqa: E402  (build-index.py put scripts/ on the path)
+import yaml  # noqa: E402
 
 # The `keepcmd` commands the Keep's built-in modules teach (the Source Cmd
 # repo's internal/agentmodules/mechanics.go; `blueprintcheck -mechanics`
@@ -352,6 +354,131 @@ class Addons(unittest.TestCase):
         self.refused("belong to a base (role: base) or an add-on")
 
 
+def contract_manifest(extra="", verb_extra="", schema=6, url="https://{{config.host}}/x", args=""):
+    return yaml.safe_load(
+        "plugin_slug: acme/demo\ndisplay_name: Demo\nmanifest_schema: %d\n%s"
+        "verbs:\n  - name: get_it\n    label: Get it\n    effect: read\n%s%s"
+        "    http:\n      method: GET\n      url: \"%s\"\n" % (schema, extra, verb_extra, args, url))
+
+
+class Contract(unittest.TestCase):
+    """The plugin verb contract's catalog checks (contract_lint.py, spec C3)."""
+
+    def problems(self, m):
+        return cl.lint(m)[0]
+
+    def refused(self, m, want):
+        p = self.problems(m)
+        self.assertTrue(any(x.startswith(want) or want in x for x in p), p)
+
+    def test_public_suffixes(self):
+        for name in ("com", "co.uk", "github.io", "s3.amazonaws.com", "anything.ck"):
+            self.assertTrue(cl.is_public_suffix(name), name)
+        for name in ("myclub.co.uk", "example.com", "clubautomation.com", "www.ck"):
+            self.assertFalse(cl.is_public_suffix(name), name)
+        self.assertNotEqual(cl.psl_version(), "unknown")
+
+    def test_hosts(self):
+        ok = 'hosts: ["api.example.com", "*.clubautomation.com", "*.myclub.co.uk"]\n'
+        self.assertEqual(self.problems(contract_manifest(ok, "    runs_on: [keep, device]\n")), [])
+        for entry, want in (('"*.co.uk"', "hosts[0]"), ('"*.github.io"', "hosts[0]"), ('"*.com"', "hosts[0]"),
+                            ('"Example.com"', "hosts[0]"), ('"localhost"', "hosts[0]"), ('"*.*.example.com"', "hosts[0]"),
+                            ('"https://example.com"', "hosts[0]"), ('"a.*.example.com"', "hosts[0]")):
+            self.refused(contract_manifest("hosts: [%s]\n" % entry), want)
+        self.refused(contract_manifest("hosts: []\n"), "hosts must be")
+
+    def test_hosts_owner(self):
+        self.assertEqual(self.problems(contract_manifest("hosts: owner\nhost_from: ha_url\n")), [])
+        self.refused(contract_manifest("hosts: owner\n"), "hosts: owner needs host_from")
+        self.refused(contract_manifest("hosts: owner\nhost_from: ha_url\n", "    runs_on: [keep, device]\n"),
+                     "hosts: owner can't run on a device")
+        self.refused(contract_manifest("hosts: owner\nhost_from: ha_url\nsession: {hosts: [x]}\n"),
+                     "hosts: owner can't have a session")
+
+    def test_upload_hosts(self):
+        self.assertEqual(self.problems(contract_manifest('upload_hosts: ["up.s3.amazonaws.com", "*.uploads.example.com"]\n')), [])
+        self.refused(contract_manifest('upload_hosts: ["*.s3.amazonaws.com"]\n'), "upload_hosts[0]")
+
+    def test_url_and_host_args(self):
+        for t in ("url", "host"):
+            self.refused(contract_manifest(args="    args:\n      where: {type: %s}\n" % t), "verb 'get_it' arg 'where' is type")
+
+    def test_hosts_pattern(self):
+        def pat(p):
+            return contract_manifest("device:\n  hosts_pattern: '%s'\n  verbs:\n    get_it: {label: Get it}\n" % p)
+        self.assertEqual(self.problems(pat(r"^[a-z0-9-]+\.clubautomation\.com$")), [])
+        self.assertEqual(self.problems(pat(r"^(api|www)\.example\.com$")), [])
+        self.refused(pat(r"^myclub.example.com$"), "device.hosts_pattern")
+        self.refused(pat(r"^[a-z0-9-]+\.com$"), "device.hosts_pattern")
+        self.refused(pat(r"^[a-z]+\.co\.uk$"), "device.hosts_pattern")
+        self.refused(pat(r"^[^/]+$"), "device.hosts_pattern")
+        self.refused(pat(r"[a-z]+\.example\.com$"), "device.hosts_pattern must be anchored")
+        self.refused(pat(r"^[a-z]+\.example\.com\$"), "device.hosts_pattern must be anchored")
+        # A dot in a character class is literal.
+        self.assertEqual(self.problems(pat(r"^[a-z.]+\.clubautomation\.com$")), [])
+
+    def test_device_verbs(self):
+        dev = "device:\n  hosts_pattern: '^api\\.example\\.com$'\n  verbs:\n    get_it: {label: Get it}\n"
+        self.assertEqual(self.problems(contract_manifest(dev)), [])
+        self.refused(contract_manifest(dev, url="http://{{config.host}}/x"), "verb 'get_it' http: url must start with https://")
+        self.refused(contract_manifest(dev, url="https://{{config.host}}/{{args.id}}"), "url has {{args.*}}")
+        self.assertEqual(self.problems(contract_manifest(dev, url="https://{{config.host}}/x?id={{args.id}}")), [])
+        self.refused(contract_manifest(dev, "    runs_on: [keep]\n"), "verb 'get_it' is in device.verbs and says runs_on: [keep]")
+        self.refused(contract_manifest(dev, "    runs_on: [phone]\n"), "runs_on must list")
+        self.refused(contract_manifest(dev, args="    args:\n      photo: {type: file}\n"), "type: file")
+        self.refused(contract_manifest(dev, "    confirm_with: nope\n"), "confirm_with names no verb")
+        self.refused(contract_manifest(dev, schema=5), "a device: block needs manifest_schema 6")
+        self.refused(contract_manifest("", "    runs_on: [device]\n"), "must name hosts")
+        nolabel = contract_manifest(dev)
+        del nolabel["verbs"][0]["label"]
+        self.assertEqual(self.problems(nolabel), [])  # the device block's label
+        nolabel["device"]["verbs"]["get_it"] = {}
+        self.refused(nolabel, "has no label")
+        signin = contract_manifest(dev + "session:\n  sign_in:\n    - {name: a, method: GET, url: 'http://x.example.com/'}\n")
+        self.refused(signin, "session.sign_in[0]: url must start with https://")
+
+    def test_returns(self):
+        p, w = cl.lint(contract_manifest())
+        self.assertEqual(p, [])
+        self.assertTrue(any("without returns" in x and "get_it" in x for x in w), w)
+        p, w = cl.lint(contract_manifest(verb_extra="    returns: [id]\n"))
+        self.assertEqual(w, [])
+        self.refused(contract_manifest('hosts: ["api.example.com"]\n', schema=7), "verb 'get_it' has no returns")
+        dev = "device:\n  hosts_pattern: '^api\\.example\\.com$'\n  verbs:\n    get_it: {label: Another}\n"
+        _, w = cl.lint(contract_manifest(dev))
+        self.assertTrue(any("gives label at the verb and in device.verbs" in x for x in w), w)
+
+    def test_refused_at_build(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            d = os.path.join(tmp, "acme", "demo")
+            os.makedirs(d)
+            with open(os.path.join(d, "manifest.yaml"), "w") as f:
+                f.write("plugin_slug: acme/demo\nversion: 1.0.0\nmanifest_schema: 6\nhosts: ['*.co.uk']\n"
+                        "verbs:\n  - name: get_it\n    http: {method: GET, url: 'https://x.co.uk/'}\n")
+            with self.assertRaises(SystemExit) as cm:
+                bi.build_entry("acme/demo", d)
+            self.assertIn("acme/demo: hosts[0]", str(cm.exception))
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_conformance_corpus(self):
+        """The Source Cmd repo's corpus case for these checks,
+        testdata/plugins/catalog-hosts-public-suffix (its readers skip it),
+        when SOURCECMD_REPO points at a checkout."""
+        repo = os.environ.get("SOURCECMD_REPO")
+        if not repo:
+            self.skipTest("SOURCECMD_REPO not set")
+        with open(os.path.join(repo, "testdata", "plugins", "catalog-hosts-public-suffix", "case.json")) as f:
+            case = json.load(f)
+        for c in case["manifest_checks"]:
+            p = self.problems(yaml.safe_load(c["yaml"]))
+            if c["ok"]:
+                self.assertEqual(p, [], c["name"])
+            else:
+                self.assertTrue(any(x.startswith(c["error_prefix"]) for x in p), (c["name"], p))
+
+
 class RealCatalog(unittest.TestCase):
     """The repo as it stands."""
 
@@ -362,7 +489,10 @@ class RealCatalog(unittest.TestCase):
         for slug, entry in index["plugins"].items():
             self.assertNotIn("skill.md", entry["files"], slug)
             # The Home Assistant family needs base plugins and add-ons.
+            # club_automation 0.3.0 runs on a person's phone (D-533).
             want = "0.1.59" if slug.startswith("verge_labs/home_assistant") else "0.1.58"
+            if slug == "verge_labs/club_automation":
+                want = "0.1.79"
             self.assertEqual(entry.get("min_daemon_version"), want, slug)
         self.assertTrue(index["modules"])
         for mid, entry in index["modules"].items():
