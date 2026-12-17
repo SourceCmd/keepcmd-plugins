@@ -52,6 +52,9 @@ try:
 except ImportError:
     sys.exit("PyYAML is required: pip install pyyaml (or apt install python3-yaml)")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import contract_lint  # noqa: E402  (beside this file)
+
 INDEX_SCHEMA = 1
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -373,6 +376,7 @@ def build_entry(slug, plugin_dir):
 
     validate_verbs(slug, manifest)
     fields = validate_addon_fields(slug, manifest)
+    check_contract(slug, manifest)
 
     if os.path.exists(os.path.join(plugin_dir, OLD_SKILL_FILE)):
         sys.exit("%s: ships %s, which no Keep reads any more; rename it %s "
@@ -530,13 +534,32 @@ def build_module_entry(module_id, module_dir):
     return entry, module
 
 
+def check_contract(slug, manifest):
+    """The plugin verb contract's catalog checks (contract_lint.py), or exit
+    naming every problem."""
+    problems, _ = contract_lint.lint(manifest)
+    if problems:
+        sys.exit("%s: %s" % (slug, "; ".join(problems)))
+
+
+def contract_warnings(slug, plugin_dir):
+    """The contract checks' warnings for one plugin, each naming it."""
+    with open(os.path.join(plugin_dir, "manifest.yaml")) as f:
+        manifest = yaml.safe_load(f)
+    _, warnings = contract_lint.lint(manifest)
+    return ["%s: %s" % (slug, w) for w in warnings]
+
+
 def build_index(catalog_version):
-    """The index, and the module coverage warnings."""
+    """The index, and the warnings (module coverage, then the contract's)."""
     plugins = {}
     module_warnings = []
+    other_warnings = []
     for slug, plugin_dir in discover_plugins():
         plugins[slug], warnings = build_entry(slug, plugin_dir)
         module_warnings.extend(warnings)
+        other_warnings.extend(contract_warnings(slug, plugin_dir))
+    module_warnings.extend(other_warnings)
 
     if not plugins:
         sys.exit("no plugins found under %s" % PLUGINS_DIR)
@@ -572,8 +595,8 @@ def main():
     index, module_warnings = build_index(catalog_version)
 
     if check_only:
-        print("ok (%d plugins, %d modules)"
-              % (len(index["plugins"]), len(index.get("modules", {}))))
+        print("ok (%d plugins, %d modules; public suffix list %s)"
+              % (len(index["plugins"]), len(index.get("modules", {})), contract_lint.psl_version()))
     else:
         body = json.dumps(index, indent=2, sort_keys=True) + "\n"
         with open(out_path, "w", newline="\n") as f:
@@ -585,7 +608,7 @@ def main():
     # Last thing on screen, so it's still visible when the release script
     # hands back. These don't block the build — see check_module_coverage.
     if module_warnings:
-        print("\nmodule coverage warnings (%d):" % len(module_warnings))
+        print("\nwarnings, module coverage and the verb contract (%d):" % len(module_warnings))
         for w in module_warnings:
             print("  " + w)
 
