@@ -15,9 +15,11 @@ version: 0.4.0
 # label and what it returns, its arguments are typed, and hosts bounds
 # where any request goes.
 manifest_schema: 7
-# Keep Cmd 0.1.81 is the first release that reads manifest_schema 7. An
-# older Keep refuses the plugin plainly and keeps the version it has.
-min_daemon_version: "0.1.81"
+# Keep Cmd 0.1.82 is the first release that reads manifest_schema 7 with
+# JSON field paths in returns and arguments encoded where they sit in a
+# url (C6). An older Keep refuses the plugin plainly and keeps the version
+# it has.
+min_daemon_version: "0.1.82"
 auth_scheme: none
 
 # Every request, sign-in included, goes only to Nixplay's API. An upload's
@@ -151,7 +153,7 @@ verbs:
       they send you land. Only type "friend" can be sent to.
     effect: read
     grant_categories: [read]
-    returns: [text]
+    returns: [username, fullName, type, albumId]
     output: json
     http:
       method: GET
@@ -218,11 +220,11 @@ verbs:
     label: See an album's photos
     description: |
       A page of an album's photos: id (the picture id that add_to_playlist
-      and send_to_friends take), filename, md5, url and caption. page from
-      1, limit up to 1000 (1000 reads a whole album in one page).
+      and send_to_friends take), filename, md5 and caption. page from 1,
+      limit up to 1000 (1000 reads a whole album in one page).
     effect: read
     grant_categories: [read]
-    returns: [text]
+    returns: [id, filename, md5, caption]
     args:
       album_id: *id
       page: { type: integer, min: 1 }
@@ -277,7 +279,7 @@ verbs:
       words; it's what your owner sees.
     effect: change
     grant_categories: [write]
-    returns: [text]
+    returns: [picture_id]
     args:
       summary: *summary
       photo: *photo
@@ -352,7 +354,7 @@ verbs:
       which playlist, in words; it's what your owner sees.
     effect: change
     grant_categories: [write]
-    returns: [text]
+    returns: [picture_id]
     args:
       summary: *summary
       photo: *photo
@@ -428,7 +430,7 @@ verbs:
       words; it's what your owner sees.
     effect: send
     grant_categories: [write]
-    returns: [text]
+    returns: [picture_id]
     args:
       summary: *summary
       photo: *photo
@@ -506,7 +508,7 @@ verbs:
       Answers a list with the new album's id. name: plain words.
     effect: change
     grant_categories: [write]
-    returns: [text]
+    returns: [id]
     args:
       name: { type: string, required: true, max_len: 100, pattern: '^[^\x00-\x1f]+$' }
     output: json
@@ -589,7 +591,7 @@ verbs:
       with no double quotes or backslashes.
     effect: change
     grant_categories: [write]
-    returns: [text]
+    returns: [playlistId]
     args:
       name: *name
     output: json

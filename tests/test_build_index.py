@@ -516,8 +516,10 @@ class RealCatalog(unittest.TestCase):
             # club_automation 0.4.0 and nixplay 0.4.0 are the contract
             # schema (7).
             want = "0.1.59" if slug.startswith("verge_labs/home_assistant") else "0.1.58"
-            if slug in ("verge_labs/club_automation", "verge_labs/nixplay"):
+            if slug == "verge_labs/club_automation":
                 want = "0.1.81"  # the first Keep Cmd release that reads schema 7
+            if slug == "verge_labs/nixplay":
+                want = "0.1.82"  # JSON field paths in returns (C6)
             self.assertEqual(entry.get("min_daemon_version"), want, slug)
         self.assertTrue(index["modules"])
         for mid, entry in index["modules"].items():
