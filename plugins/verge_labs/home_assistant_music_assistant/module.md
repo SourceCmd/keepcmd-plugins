@@ -5,7 +5,7 @@ description: >
   Assistant, its add-on — putting an artist, album or
   playlist on in a room, pausing, skipping, changing volume, grouping
   speakers, moving music between rooms, or checking what's playing. Covers
-  search, the library, transport, volume, multi-room and announcements.
+  search, the library, transport, volume and multi-room.
 ---
 
 # Music Assistant (Home Assistant)
@@ -26,8 +26,8 @@ keepcmd resource invoke home_assistant_music_assistant get_player '{"entity_id":
 ```
 
 `limit`, `offset` and `position_seconds` are integers; `volume_level` is a
-decimal; `shuffle`, `muted`, `radio_mode`, `library_only`, `auto_play` and
-`use_pre_announce` are booleans (`true` / `false`, not `"true"`).
+decimal; `shuffle`, `muted`, `radio_mode`, `library_only` and `auto_play` are
+booleans (`true` / `false`, not `"true"`).
 
 `members_json` is a JSON array carried as a **string**, escaped inside the
 outer object.
@@ -229,25 +229,12 @@ Both grouping verbs ask for approval by default, because they change what is
 playing in rooms nobody asked you about. Expect the pause and explain it
 rather than reporting a hang.
 
-## Announcements are not speech
+## Speaking to the room
 
-```
-keepcmd resource invoke home_assistant_music_assistant play_announcement '{
-  "entity_id": "media_player.kitchen",
-  "url": "http://homeassistant.local:8123/local/doorbell.mp3"
-}'
-```
-
-Plays a sound over the music and then returns to it. `url` must point at
-audio Home Assistant can reach. `use_pre_announce: true` plays a chime first.
-
-**It cannot say words.** To speak to the household, use a Home Assistant
-voice satellite — the Announce add-on
-(`verge_labs/home_assistant_announce`), its `announce` verb. That is what
-it is for.
-
-Asks for approval by default: it interrupts a room, and unlike a wrong volume
-it cannot be un-heard.
+This plugin plays music; it can't speak or play other sounds. To say
+something to the household, use a Home Assistant voice satellite: the
+Announce add-on (`verge_labs/home_assistant_announce`), its `announce`
+verb.
 
 ## Reading the room
 

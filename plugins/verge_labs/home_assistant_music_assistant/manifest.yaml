@@ -591,41 +591,6 @@ verbs:
       response:
         success_status: [200]
 
-  # ── Announcements (write) ───────────────────────────────────────────
-
-  - name: play_announcement
-    label: Play a sound over the music
-    description: |
-      Play a sound on a speaker over whatever is playing, then return to
-      the music. `url` points at an audio file Home Assistant can reach.
-
-      This is NOT text-to-speech. To SPEAK to the household, use a Home
-      Assistant voice satellite (the Announce add-on,
-      verge_labs/home_assistant_announce) — that is what it is for.
-
-      `use_pre_announce` plays a chime first so the room knows something
-      is coming. Volume is the player's own; there is deliberately no
-      override, since a wrong announcement volume cannot be un-heard.
-    grant_categories: [write, announce]
-    args:
-      entity_id: *entity_id
-      # An audio file's address, which Home Assistant fetches itself: the
-      # Keep never sends a request to it. http or https, one line.
-      url: { type: string, required: true, max_len: 2000, pattern: '^https?://[^\s"\\]+$' }
-      use_pre_announce: { type: boolean, required: false }
-    output: json
-    returns: []
-    http:
-      method: POST
-      url: "{{config.ha_url}}/api/services/music_assistant/play_announcement"
-      headers:
-        Authorization: "Bearer {{credentials.ha_token}}"
-        Content-Type: application/json
-      body: |
-        {"entity_id": "{{json_string(args.entity_id)}}", "url": "{{json_string(args.url)}}", "use_pre_announce": {{args.use_pre_announce || "false"}}}
-      response:
-        success_status: [200]
-
 default_rules:
   # Reading is inert — an agent should be able to answer "what's playing?"
   # without interrupting anyone for permission.
@@ -680,8 +645,4 @@ default_rules:
   - action: external_resource.verge_labs/home_assistant_music_assistant.join_players
     decision: ask
   - action: external_resource.verge_labs/home_assistant_music_assistant.unjoin_player
-    decision: ask
-
-  # An announcement interrupts a room and cannot be un-heard. Ask.
-  - action: external_resource.verge_labs/home_assistant_music_assistant.play_announcement
     decision: ask
