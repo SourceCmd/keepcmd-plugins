@@ -56,13 +56,13 @@ for approval, until you've run it.
 
 | Verb | Does | Asks the owner |
 |---|---|---|
-| `list_frames` | the owner's frames, with the playlists each shows | no |
-| `frame_status` | whether each frame is online, last seen | no |
-| `frame_settings` | one frame's settings (`frame_pk`) | no |
+| `list_frames` | the owner's frames: `id` (the `frame_pk`), `name`, `location`, `model`, `timezone`, `spaceFree`, `playlists` (each an `id`) | no |
+| `frame_status` | each frame's `framePk`, `connected`, `lastSeen`, `lastConnected` (milliseconds) | no |
+| `frame_settings` | one frame's settings (`frame_pk`): `frame` and `slideshow` | no |
 | `list_friends` | Nixplay friends: `username`, `fullName`, `type`, `albumId` | no |
-| `list_playlists` | playlists: `id`, `name`, `picture_count`, `on_frames`, `sharing` (owned false: shared with your owner), `giftId` | no |
-| `playlist_slides` | a page of a playlist's slides (`playlist_id`, `size`, `offset`) | no |
-| `list_albums` | albums; no args for your uploads and friends' albums (`kind` takes only `email`, the default, or `web`) | no |
+| `list_playlists` | playlists: `id`, `name`, `picture_count`, `type`, `on_frames` (`pk`, `name`), `sharing` (`owned` false: shared with your owner; `contributors`; absent when only your owner's), `giftId` | no |
+| `playlist_slides` | a page of a playlist's slides (`playlist_id`, `size`, `offset`): `slides` (`playlistItemId`, `dbId`, `filename`, `caption`, `mediaType`), `hasNext`, `offset`, `pictureCount` | no |
+| `list_albums` | albums: `id`, `title`, `photo_count`; no args for your uploads and friends' albums (`kind` takes only `email`, the default, or `web`) | no |
 | `album_photos` | a page of an album's photos (`album_id`, `page`, `limit`): `id`, `filename`, `md5`, `caption` | no |
 | `upload_photo_to_playlist` | uploads a photo file from your folder straight into a playlist, one ask; answers its `picture_id` | **yes** |
 | `upload_photo` | uploads a photo file into an album (`My Uploads`); answers its `picture_id` | **yes** |
