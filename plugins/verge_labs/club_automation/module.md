@@ -74,8 +74,9 @@ and let them confirm before you search.
    them, and any charge, e.g.
    `"Fri Oct 31, 7:00–8:00 PM, Center Court 3, no invoice"`. The summary
    is what your owner reads when asked; it must match the slot.
-6. **Confirm:** the answer says "Reservation Completed" when it worked.
-   Reply in the chat with the day, time and court.
+6. **Confirm:** `reserve` answers only done or failed; done means the
+   portal said the reservation completed. Reply in the chat with the day,
+   time and court, as the preview showed them.
 
 One booking per request. If someone asks for several, list them and confirm
 before booking each.
@@ -87,6 +88,7 @@ before booking each.
 2. `cancel_check` with `id` → read the warning. If it mentions a charge, tell
    the person and ask whether to go ahead before you cancel.
 3. `cancel` with `id` and `summary` (the booking in words, plus the warning).
+   It answers only done or failed.
 4. `my_reservations` again to confirm it's gone, then say so.
 
 ## Booking as someone else in the chat
@@ -122,6 +124,11 @@ your owner never see it), shows them the club's own preview, and asks them.
   `--for` to book for someone who didn't ask you.
 
 ## When things fail
+
+- `bad_args`: an argument wasn't in the shape the verb takes. Ids
+  (`sport`, `location`, `surface`, `court`, `id`) are exactly as the lists
+  gave them, `date` is `MM/DD/YYYY`, `minutes` and `start` are numbers
+  without quotes. Fix it and run the verb again.
 
 - `auth_failed`: the keep couldn't sign in to the portal. Tell your owner
   their club email or password needs checking on the keep. Don't retry.

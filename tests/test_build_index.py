@@ -448,6 +448,30 @@ class Contract(unittest.TestCase):
         _, w = cl.lint(contract_manifest(dev))
         self.assertTrue(any("gives label at the verb and in device.verbs" in x for x in w), w)
 
+    def test_contract_schema(self):
+        hosts = 'hosts: ["api.example.com"]\n'
+        ok = contract_manifest(hosts, "    returns: [text]\n", schema=7)
+        self.assertEqual(self.problems(ok), [])
+        nolabel = contract_manifest(hosts, "    returns: [text]\n", schema=7)
+        del nolabel["verbs"][0]["label"]
+        self.refused(nolabel, "verb 'get_it' has no label")
+        self.refused(contract_manifest("", "    returns: [text]\n", schema=7), "hosts is required")
+        dev = hosts + "device:\n  verbs:\n    get_it: {allow_without_asking: true}\n"
+        self.assertEqual(self.problems(contract_manifest(dev, "    returns: [text]\n", schema=7)), [])
+        for extra in ("label: Get it", "returns: [text]", "confirm_with: get_it"):
+            m = contract_manifest(hosts + "device:\n  verbs:\n    get_it: {%s}\n" % extra,
+                                  "    returns: [text]\n", schema=7)
+            self.refused(m, "device.verbs.get_it.")
+        m = contract_manifest(hosts + "device:\n  hosts_pattern: '^api\\.example\\.com$'\n  verbs:\n    get_it: {}\n",
+                              "    returns: [text]\n", schema=7)
+        self.refused(m, "device.hosts_pattern is not part")
+        self.refused(contract_manifest(hosts, "    returns: [text]\n", schema=7,
+                                       args="    args:\n      a: {type: colour}\n"), "type 'colour' is not")
+        self.refused(contract_manifest(hosts, "    returns: [text]\n", schema=7,
+                                       args="    args:\n      summary: {type: string}\n"), "must be type: summary")
+        self.assertEqual(self.problems(contract_manifest(hosts, "    returns: [text]\n", schema=7,
+                                                         args="    args:\n      summary: {type: summary}\n      n: {type: int}\n")), [])
+
     def test_refused_at_build(self):
         tmp = tempfile.mkdtemp()
         try:
@@ -489,10 +513,10 @@ class RealCatalog(unittest.TestCase):
         for slug, entry in index["plugins"].items():
             self.assertNotIn("skill.md", entry["files"], slug)
             # The Home Assistant family needs base plugins and add-ons.
-            # club_automation 0.3.0 runs on a person's phone (D-533).
+            # club_automation 0.4.0 is the contract schema (7).
             want = "0.1.59" if slug.startswith("verge_labs/home_assistant") else "0.1.58"
             if slug == "verge_labs/club_automation":
-                want = "0.1.79"
+                want = "9.9.9"  # TODO(C5 release): the Keep Cmd release that reads schema 7
             self.assertEqual(entry.get("min_daemon_version"), want, slug)
         self.assertTrue(index["modules"])
         for mid, entry in index["modules"].items():

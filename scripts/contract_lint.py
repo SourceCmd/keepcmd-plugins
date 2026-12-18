@@ -19,6 +19,12 @@ phone) check the rest. A manifest these refuse is never published.
     plugin's session, is https with no argument in its scheme, host or
     path; the plugin names hosts or hosts_pattern; runs_on is a list of
     keep and device, and a device-block verb doesn't say [keep].
+  * The contract schema (7, §8.4): every verb has label and returns at the
+    verb; the plugin names hosts (a list, or owner); the device block holds
+    only verbs with allow_without_asking (its hosts_pattern, and a device
+    verb's label, confirm_with and returns, are refused); an argument of a
+    type the contract doesn't know is refused, and summary is type: summary.
+    The readers make the same checks at load; the build refuses first.
   * returns (§5): required on every verb in the contract schema (7);
     warned about on a legacy verb that has it neither at the verb nor in
     the device block. §8.2: warned when the verb and the device block both
@@ -39,6 +45,10 @@ PSL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public_suff
 CONTRACT_SCHEMA = 7
 FORBIDDEN_ARG_TYPES = ("url", "host")
 RUNS_ON = ("keep", "device")
+# The argument types the contract knows (spec §3.1), legacy spellings and
+# no type included.
+KNOWN_ARG_TYPES = ("", "string", "integer", "int", "number", "float", "boolean", "bool",
+                   "date", "time", "datetime", "enum", "summary", "file")
 
 LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
 DNS_NAME_RE = re.compile(r"^%s(?:\.%s)+$" % (LABEL, LABEL))
@@ -317,6 +327,29 @@ def lint(manifest):
             url = req.get("url")
             if not isinstance(url, str) or not url.lower().startswith("https://"):
                 problems.append("%s: url must start with https:// (a device signs in with it)" % what)
+
+    # §8.4 the contract schema.
+    if schema >= CONTRACT_SCHEMA:
+        if hosts is None:
+            problems.append("hosts is required in the contract schema: a list of host names, or owner")
+        if pattern is not None:
+            problems.append("device.hosts_pattern is not part of the contract schema; name the plugin's hosts")
+        for name, dv in sorted(device_verbs.items()):
+            for key in ("label", "confirm_with", "returns"):
+                if isinstance(dv, dict) and dv.get(key) is not None:
+                    problems.append("device.verbs.%s.%s is not part of the contract schema; it goes on the verb" % (name, key))
+        for v in verbs:
+            name = v.get("name")
+            if not str(v.get("label") or "").strip():
+                problems.append("verb %r has no label; the contract schema needs it on every verb" % name)
+            args = v.get("args") or {}
+            for arg, spec in sorted(args.items() if isinstance(args, dict) else []):
+                t = spec.get("type") if isinstance(spec, dict) else None
+                t = "" if t is None else str(t)
+                if t not in KNOWN_ARG_TYPES and t.lower() not in FORBIDDEN_ARG_TYPES:
+                    problems.append("verb %r arg %r: type %r is not a type the contract knows" % (name, arg, t))
+                if arg == "summary" and t != "summary":
+                    problems.append("verb %r arg 'summary' must be type: summary" % name)
 
     # §5 returns; §8.2 the same field in two places.
     no_returns = []
