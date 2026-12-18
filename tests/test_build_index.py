@@ -516,7 +516,7 @@ class RealCatalog(unittest.TestCase):
             # club_automation 0.4.0 is the contract schema (7).
             want = "0.1.59" if slug.startswith("verge_labs/home_assistant") else "0.1.58"
             if slug == "verge_labs/club_automation":
-                want = "9.9.9"  # TODO(C5 release): the Keep Cmd release that reads schema 7
+                want = "0.1.81"  # the first Keep Cmd release that reads schema 7
             self.assertEqual(entry.get("min_daemon_version"), want, slug)
         self.assertTrue(index["modules"])
         for mid, entry in index["modules"].items():
