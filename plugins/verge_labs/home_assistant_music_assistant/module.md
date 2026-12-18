@@ -83,7 +83,8 @@ music in the wrong room at 7am is a real cost.
 keepcmd resource invoke home_assistant_music_assistant get_queue '{"entity_id":"media_player.kitchen"}'
 ```
 
-`get_queue` returns `current_item` and `next_item`. Use it for "what's coming
+`get_queue` returns `service_response`, keyed by the player's
+`entity_id`, holding `current_item` and `next_item`. Use it for "what's coming
 up?" and to confirm an enqueue actually landed — worth doing after an `add`,
 since a queue that silently didn't take looks identical to one that did until
 the track changes.
@@ -138,7 +139,7 @@ rather than retrying.
 keepcmd resource invoke home_assistant_music_assistant search '{"name":"hounds of love"}'
 ```
 
-Results are **grouped by type**: `artists`, `albums`, `tracks`, `playlists`,
+Results come in `service_response`, **grouped by type**: `artists`, `albums`, `tracks`, `playlists`,
 `radio`, `audiobooks`, `podcasts`. Each item has a `name` and a `uri`. `limit`
 is per group and defaults to 5. `library_only: true` restricts to music
 already in the library instead of reaching the streaming providers.

@@ -40,8 +40,14 @@ own name for a thing: **never guess or construct one.** Look it up:
 
 ## Reading state
 
-`get_state` answers `state` (`on`, `off`, a number for a sensor,
-`unavailable`) and `attributes` (brightness, temperature, battery, ...).
+`get_state` answers `entity_id`, `state` (`on`, `off`, a number for a
+sensor, `unavailable`) and the `attributes` the add-ons need, each only
+when the entity has it: `friendly_name`, a sensor's `unit_of_measurement`
+and `device_class`, `battery_level`, a light's `brightness` (0 to 255), a
+thermostat's `current_temperature`, `temperature`, `target_temp_low`,
+`target_temp_high`, `min_temp`, `max_temp` and `hvac_modes`, a cover's
+`current_position`, and a media player's `volume_level`,
+`is_volume_muted`, `media_title` and `media_artist`. Nothing else.
 
 - **`unavailable` is not `off`.** The device isn't reachable: say so.
 - **Check before changing.** A light already off needs no call.

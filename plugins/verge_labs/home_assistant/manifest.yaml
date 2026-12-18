@@ -17,9 +17,10 @@ version: 1.1.0
 # label and what it returns, and its arguments are typed. A base plugin
 # (D-474 §6b) with the generic kind extractor, as since schema 5.
 manifest_schema: 7
-# Keep Cmd 0.1.81 is the first release that reads manifest_schema 7. An
-# older Keep refuses the plugin plainly and keeps the version it has.
-min_daemon_version: "0.1.81"
+# Keep Cmd 0.1.82 is the first release that reads manifest_schema 7 with
+# JSON field paths in returns (C6). An older Keep refuses the plugin
+# plainly and keeps the version it has.
+min_daemon_version: "0.1.82"
 
 # Home Assistant runs on the household's own network: every request goes
 # only to the address the connection's ha_url names (http only to a
@@ -84,10 +85,30 @@ verbs:
     args:
       entity_id: *entity_id
     output: json
-    # The entity's JSON as Home Assistant gives it: its attributes differ
-    # by kind (a thermostat's hvac_modes, a light's brightness), so the
-    # answer is whole.
-    returns: [text]
+    # Home Assistant's state object, cut to what the add-ons' guides read:
+    # the state, its name, a sensor's unit and device class, a battery,
+    # a light's brightness, a thermostat's temperatures, range and modes,
+    # a cover's position and a media player's volume and what's playing.
+    returns:
+      - entity_id
+      - state
+      - attributes.friendly_name
+      - attributes.unit_of_measurement
+      - attributes.device_class
+      - attributes.battery_level
+      - attributes.brightness
+      - attributes.current_temperature
+      - attributes.temperature
+      - attributes.target_temp_low
+      - attributes.target_temp_high
+      - attributes.min_temp
+      - attributes.max_temp
+      - attributes.hvac_modes
+      - attributes.current_position
+      - attributes.volume_level
+      - attributes.is_volume_muted
+      - attributes.media_title
+      - attributes.media_artist
     errors: [unknown_entity]
     http:
       method: GET
@@ -115,8 +136,8 @@ verbs:
       kind: { type: string, pattern: '^(ha\.)?[a-z0-9_]+$', max_len: 64 }
       area: { type: string, max_len: 200 }
     output: json
-    # The template already answers only entity_id, name, state and area.
-    returns: [text]
+    # The template's own objects: entity_id, name, state and area.
+    returns: [entity_id, name, state, area]
     http:
       method: POST
       url: "{{config.ha_url}}/api/template"

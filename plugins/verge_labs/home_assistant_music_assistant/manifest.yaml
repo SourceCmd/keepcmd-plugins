@@ -20,9 +20,10 @@ version: 1.1.0
 # The plugin verb contract's schema (D-539..D-545): every verb says its
 # label and what it returns, and its arguments are typed.
 manifest_schema: 7
-# Keep Cmd 0.1.81 is the first release that reads manifest_schema 7. An
-# older Keep refuses the plugin plainly and keeps the version it has.
-min_daemon_version: "0.1.81"
+# Keep Cmd 0.1.82 is the first release that reads manifest_schema 7 with
+# JSON field paths in returns (C6). An older Keep refuses the plugin
+# plainly and keeps the version it has.
+min_daemon_version: "0.1.82"
 
 # An add-on: it runs on the Home Assistant connection (its address and
 # token; no token of its own any more) and is granted on its own. It shows
@@ -68,7 +69,17 @@ verbs:
     effect: read
     grant_categories: [read]
     output: json
-    returns: [text]
+    # Each entity's id, state, name, and the media attributes this guide
+    # reads. Every entity still comes back (a projection can't filter by
+    # domain): the speakers are the media_player.* ones.
+    returns:
+      - entity_id
+      - state
+      - attributes.friendly_name
+      - attributes.volume_level
+      - attributes.group_members
+      - attributes.media_title
+      - attributes.media_artist
     http:
       method: GET
       url: "{{config.ha_url}}/api/states"
@@ -93,7 +104,19 @@ verbs:
     args:
       entity_id: *entity_id
     output: json
-    returns: [text]
+    returns:
+      - entity_id
+      - state
+      - attributes.friendly_name
+      - attributes.media_title
+      - attributes.media_artist
+      - attributes.media_album_name
+      - attributes.media_position
+      - attributes.volume_level
+      - attributes.is_volume_muted
+      - attributes.shuffle
+      - attributes.repeat
+      - attributes.group_members
     errors: [unknown_entity]
     http:
       method: GET
@@ -117,7 +140,10 @@ verbs:
     args:
       entity_id: *entity_id
     output: json
-    returns: [text]
+    # Home Assistant's answer to ?return_response is changed_states and
+    # service_response; the queue is under service_response, keyed by the
+    # player's entity_id, which a field path can't name (it has a dot).
+    returns: [service_response]
     http:
       method: POST
       # ?return_response is not optional decoration. get_queue is a
@@ -158,7 +184,10 @@ verbs:
       limit: { type: integer, required: false, min: 1, max: 50 }
       library_only: { type: boolean, required: false }
     output: json
-    returns: [text]
+    # Home Assistant's answer to ?return_response: the results are
+    # service_response, whole (each item's name and uri, and the artist or
+    # album that tells two same-named items apart).
+    returns: [service_response]
     steps:
       - name: entry
         method: POST
@@ -210,7 +239,9 @@ verbs:
       # Music Assistant's sort keys (name, year, random, name_desc, ...).
       order_by: { type: string, required: false, pattern: '^[a-z_]+$', max_len: 32 }
     output: json
-    returns: [text]
+    # Home Assistant's answer to ?return_response: the library page is
+    # service_response, whole.
+    returns: [service_response]
     steps:
       - name: entry
         method: POST
