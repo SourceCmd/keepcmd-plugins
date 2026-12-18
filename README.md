@@ -13,7 +13,7 @@ belonging to one app. GitHub redirects the old name.)
 Install one on your keep with:
 
 ```bash
-keepcmd plugin install verge_labs/github
+keepcmd plugin install verge_labs/nixplay
 ```
 
 `keepcmd plugin list`, `uninstall` and `rollback` do the rest. Browsing this
@@ -24,11 +24,12 @@ copy its slug, and install it. There is no `keepcmd plugin search` yet.
 
 ## Available plugins
 
+Withdrawn on 2026-12-17: `github`, `google_calendar`, `google_drive`,
+`google_people`, `sonos` and `spotify`. Their source is at the tag
+`withdrawn-2026-12-17`; their published manifests stay served per version.
+
 | Slug | Name | Auth | What it does |
 |---|---|---|---|
-| `verge_labs/google_calendar` | Google Calendar (Service Account) | Service account | Same, for Google Workspace acting as any user. |
-| `verge_labs/google_drive` | Google Drive (Service Account) | Service account | Same, for Workspace-wide access. |
-| `verge_labs/google_people` | Google People (Service Account) | Service account | Look up people in a Workspace organization. |
 | `verge_labs/home_assistant` | Home Assistant (connection only) | API key (an administrator's) | The connection to Home Assistant, shared by its add-ons: read state, list entities by kind and room, call any service (asks). Its add-ons choose what agents can control. |
 | `verge_labs/home_assistant_lights` | Lights | Home Assistant's | Add-on: lights, switches, fans, brightness, scenes. |
 | `verge_labs/home_assistant_climate` | Climate | Home Assistant's | Add-on: thermostat target and mode. |
@@ -36,10 +37,7 @@ copy its slug, and install it. There is no `keepcmd plugin search` yet.
 | `verge_labs/home_assistant_covers` | Covers | Home Assistant's | Add-on: blinds, shades, garage doors. |
 | `verge_labs/home_assistant_media` | Media | Home Assistant's | Add-on: transport, volume and power of media players. |
 | `verge_labs/home_assistant_announce` | Announce | Home Assistant's | Add-on: speak on voice satellites. |
-| `verge_labs/sonos` | Sonos | OAuth | Play, pause, skip, set volume, start favourites and playlists, group rooms. |
-| `verge_labs/spotify` | Spotify | OAuth (your own app) | Search Spotify and play it, control transport and volume, move playback between devices. |
 | `verge_labs/home_assistant_music_assistant` | Music Assistant | Home Assistant's | Add-on: play music by name on any speaker Home Assistant drives, per-room volume, grouping, move music between rooms. |
-| `verge_labs/github` | GitHub | API key | Read and write GitHub issues, pull requests, files, and commits. |
 | `verge_labs/club_automation` | Club Automation courts | Email and password (session sign-in) | Find open courts, book and cancel at a club whose member portal runs on Club Automation. Needs a keep with session sign-in (manifest schema 3). |
 | `verge_labs/nixplay` | Nixplay frames | Username and password (session sign-in) | Your Nixplay frames, playlists and albums; put playlists on frames, and send photos to friends' frames (a grandparent's). Nixplay's unofficial web API. Needs manifest schema 3. |
 
