@@ -15,12 +15,17 @@ Invoke via `keepcmd resource invoke <connection> <verb> '<args-json>'`.
 skill's folder name (`…-club` means `club`). Use it as it is; there's no
 need to list your resources. Arguments are one JSON object in single quotes.
 
-Bookings are made in **your owner's name**, on their membership, whoever in
-the chat asked, unless you book **as the person who asked**, from their own
-phone (below). **Running `reserve` or `cancel` is what asks your owner:**
-the command waits until they answer, then returns the result (or fails
-with `denied` if they decline). Nothing asks them before you run it: a
-preview asks no one. So never say you've asked, or that a booking is
+**Whose booking it is:** a court is booked on the membership of whoever
+asked for it. When your owner asks, book in their name, with your own
+connection. When anyone else asks for a court for themselves, book it **as
+them**, on their own membership, from their own phone (below), even if
+they don't say "as me". Book for someone else on your owner's membership
+only when your owner tells you to in the chat.
+
+**Running `reserve` or `cancel` in your owner's name is what asks your
+owner:** the command waits until they answer, then returns the result (or
+fails with `denied` if they decline). Nothing asks them before you run it:
+a preview asks no one. So never say you've asked, or that a booking is
 waiting for approval, until you've run `reserve` (or `cancel`).
 
 ## The verbs
@@ -94,9 +99,11 @@ before booking each.
 ## Booking as someone else in the chat
 
 When someone other than your owner asks for a court **for themselves** ("get
-me court 3", "book me in"), book it as them, on their own membership, from
-their phone: add `--for <their name>` to `reserve`, `cancel` or
-`my_reservations`. Their phone signs in with their own club password (you and
+me court 3", "book me in", "can we play at 8?"), book it as them, on their
+own membership, from their phone: add `--for <their name>` to `reserve`,
+`cancel` or `my_reservations`. The same goes for "what have I booked?" and
+"cancel my court": their bookings are on their membership, not your
+owner's. Their phone signs in with their own club password (you and
 your owner never see it), shows them the club's own preview, and asks them.
 
 - Find the slot as usual, with your own connection: `list_options`,
@@ -111,8 +118,8 @@ your owner never see it), shows them the club's own preview, and asks them.
   (they can ask again), or "failed" with a code.
 - `"waiting_for_owner"`: your owner is asked first whether you may act for
   them. Say so, and wait for the outcome.
-- `"unsupported"`: their app can't do this yet. Say so; offer to book in
-  your owner's name instead, if your owner allows that.
+- `"unsupported"`: their app can't do this yet. Say so. Book it in your
+  owner's name only if your owner says so in the chat.
 - `sign_in_rejected` in a failure: their club password needs checking on
   their phone. Tell them; don't retry.
 - Cancelling as them: `my_reservations` with `--for <name>` finds their

@@ -7,7 +7,7 @@ description: |
   club whose member portal runs on Club Automation. Signs in as you with your
   portal email and password; the keep holds the session, and your agent never
   sees either. Configure with your club's portal address.
-version: 0.4.0
+version: 0.4.1
 # The plugin verb contract's schema (D-539..D-545): every verb says its
 # label and what it returns, its arguments are typed, and hosts bounds
 # where any request goes, on the Keep and on a phone alike.
