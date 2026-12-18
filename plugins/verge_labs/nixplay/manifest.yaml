@@ -10,7 +10,7 @@ description: |
   session, and your agent never sees either. Nixplay has no public API: this
   uses the one its own web app uses, and may need an update when Nixplay
   changes it.
-version: 0.4.0
+version: 0.4.1
 # The plugin verb contract's schema (D-539..D-545): every verb says its
 # label and what it returns, its arguments are typed, and hosts bounds
 # where any request goes.
@@ -106,7 +106,7 @@ verbs:
       send_to_friends.
     effect: read
     grant_categories: [read]
-    returns: [text]
+    returns: [id, name, location, model, timezone, spaceFree, playlists.id]
     output: json
     http:
       method: GET
@@ -116,10 +116,12 @@ verbs:
   - name: frame_status
     label: Check whether your frames are online
     description: |
-      Whether each of your frames is online now, and when it last synced.
+      Whether each of your frames is online now (connected), and when it
+      was last seen and last connected (milliseconds since 1970). framePk
+      is the frame's id from list_frames.
     effect: read
     grant_categories: [read]
-    returns: [text]
+    returns: [framePk, connected, lastSeen, lastConnected]
     output: json
     http:
       method: GET
@@ -132,10 +134,12 @@ verbs:
     label: See a frame's settings
     description: |
       One frame's settings (sleep schedule, brightness, how slides play), by
-      its id from list_frames. Read-only: this plugin doesn't change them.
+      its id from list_frames, in two groups: frame (sleep schedule,
+      brightness, volume) and slideshow (how slides play). Read-only: this
+      plugin doesn't change them.
     effect: read
     grant_categories: [read]
-    returns: [text]
+    returns: [frame, slideshow]
     args:
       frame_pk: *id
     output: json
@@ -165,12 +169,13 @@ verbs:
   - name: list_playlists
     label: See your playlists
     description: |
-      Your playlists: id, name, picture_count, on_frames (the frames showing
-      it), type, and sharing (owned is false for a playlist someone shared
-      with you).
+      Your playlists: id, name, picture_count, type, on_frames (pk and
+      name of the frames showing it), sharing (owned is false for a
+      playlist someone shared with you; contributors; absent on a
+      playlist that's only yours) and giftId.
     effect: read
     grant_categories: [read]
-    returns: [text]
+    returns: [id, name, picture_count, type, on_frames.pk, on_frames.name, sharing.owned, sharing.contributors, giftId]
     output: json
     http:
       method: GET
@@ -182,11 +187,11 @@ verbs:
     description: |
       A page of a playlist's slides, in order: playlistItemId (what
       remove_from_playlist takes), dbId (the photo's picture id), filename,
-      caption, mediaType and thumbnailUrl. size up to 100; offset from 0.
-      hasNext says whether there's more.
+      caption and mediaType, under slides. size up to 100; offset from 0.
+      hasNext says whether there's more; pictureCount is the total.
     effect: read
     grant_categories: [read]
-    returns: [text]
+    returns: [slides.playlistItemId, slides.dbId, slides.filename, slides.caption, slides.mediaType, hasNext, offset, pictureCount]
     args:
       playlist_id: *id
       size: { type: integer, min: 1, max: 100 }
@@ -207,7 +212,7 @@ verbs:
       takes only "email" or "web", never an album's title.
     effect: read
     grant_categories: [read]
-    returns: [text]
+    returns: [id, title, photo_count]
     args:
       kind: { type: enum, values: [email, web] }
     output: json
@@ -652,7 +657,7 @@ verbs:
     args:
       summary: *summary
       playlist_id: *id
-      playlist_item_id: { type: string, required: true, max_len: 100, pattern: '^\S+$' }
+      playlist_item_id: { type: string, required: true, max_len: 100, pattern: '^[0-9]+-nix-[a-z]+-[0-9A-Za-z]+(:[0-9A-Za-z]+)*$' }
     output: json
     http:
       method: DELETE
