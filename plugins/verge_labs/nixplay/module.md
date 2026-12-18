@@ -194,7 +194,11 @@ frame"): upload it straight into a playlist that frame shows, one ask.
    `picture_id`. Say it's done, once: the frame shows it at its next
    sync.
 
-A photo can be JPEG, PNG or HEIC, up to 25 MB. Anything else (a PDF, a
+A photo can be JPEG or PNG, up to 25 MB. Nixplay takes a HEIC upload
+(an iPhone's own format) and then silently drops it, so the upload verbs
+refuse one. When a photo is HEIC, say so in a line and ask whoever sent
+it to share it again as a JPEG (an up-to-date Loop app sends iPhone
+photos as JPEG on its own). Anything else (a PDF, a
 video) can't go on a frame this way: say so.
 
 If your keep is too old for uploads, the upload verbs won't be there:
