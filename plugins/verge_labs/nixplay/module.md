@@ -82,6 +82,11 @@ Verbs that take `summary` show it to your owner when they're asked: say in
 plain words what will happen, with names, not ids
 (`"Send the beach photo to Nana Rose's frame"`).
 
+`put_playlist_on_frame`, `take_playlist_off_frame`, `rename_playlist`,
+`add_to_playlist`, `remove_from_playlist`, `delete_playlist` and
+`delete_photo` answer only done or failed. To see the result, read it
+again (`list_frames`, `list_playlists`, `playlist_slides`).
+
 ## Who is "Grandma"?
 
 People say "Grandma", "Mom's frame", "the kitchen". Match it like this:
@@ -198,6 +203,13 @@ what you can (a photo already on Nixplay).
 
 ## When things fail
 
+- `bad_args`: an argument wasn't in the shape the verb takes. Ids
+  (`frame_pk`, `playlist_id`, `album_id`, `picture_id`) are numbers
+  without quotes; `playlist_item_id` is the string `playlist_slides` gave;
+  `kind` is `email` or `web`; `friends` and `picture_ids` are JSON arrays
+  inside a string; names have no double quotes or backslashes, 100
+  characters at most; `size` is 1 to 100, `limit` 1 to 1000. Fix it and
+  run the verb again.
 - `auth_failed`: the keep couldn't sign in to Nixplay. Tell your owner
   their Nixplay username or password needs checking on their Keep. Don't
   retry.
