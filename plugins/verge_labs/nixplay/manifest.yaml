@@ -10,7 +10,7 @@ description: |
   session, and your agent never sees either. Nixplay has no public API: this
   uses the one its own web app uses, and may need an update when Nixplay
   changes it.
-version: 0.4.1
+version: 0.4.2
 # The plugin verb contract's schema (D-539..D-545): every verb says its
 # label and what it returns, its arguments are typed, and hosts bounds
 # where any request goes.
@@ -91,7 +91,7 @@ x-json-headers: &json_headers
 x-id: &id { type: integer, required: true, min: 1 }
 x-name: &name { type: string, required: true, max_len: 100, pattern: '^[^"\\\x00-\x1f]+$' }
 x-summary: &summary { type: summary, required: true }
-x-photo: &photo { type: file, required: true, accept: [image/jpeg, image/png, image/heic], max_bytes: 26214400 }
+x-photo: &photo { type: file, required: true, accept: [image/jpeg, image/png], max_bytes: 26214400 }
 x-friends: &friends { type: string, required: true, max_len: 2000, pattern: '^\[\s*"[^"\\]+"(\s*,\s*"[^"\\]+")*\s*\]$' }
 
 verbs:
@@ -280,7 +280,7 @@ verbs:
       send_to_friends take. album_id: your "My Uploads" album's id
       (list_albums), where Nixplay's own app puts uploads. To put a photo
       on one of your own frames, use upload_photo_to_playlist instead (one
-      step). JPEG, PNG or HEIC, up to 25 MB. summary: which photo, in
+      step). JPEG or PNG, up to 25 MB. summary: which photo, in
       words; it's what your owner sees.
     effect: change
     grant_categories: [write]
@@ -355,7 +355,7 @@ verbs:
       Uploads" album, as its own app does. playlist_id: from list_frames or
       list_playlists. uploads_album_id: your "My Uploads" album's id
       (list_albums), where the new photo is looked for to answer its
-      picture_id. JPEG, PNG or HEIC, up to 25 MB. summary: which photo on
+      picture_id. JPEG or PNG, up to 25 MB. summary: which photo on
       which playlist, in words; it's what your owner sees.
     effect: change
     grant_categories: [write]
