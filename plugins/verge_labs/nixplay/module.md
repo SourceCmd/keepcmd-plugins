@@ -59,28 +59,33 @@ for approval, until you've run it.
 | `list_frames` | the owner's frames, with the playlists each shows | no |
 | `frame_status` | whether each frame is online, last seen | no |
 | `frame_settings` | one frame's settings (`frame_pk`) | no |
-| `list_friends` | Nixplay friends: `username`, `fullName`, `type` | no |
+| `list_friends` | Nixplay friends: `username`, `fullName`, `type`, `albumId` | no |
 | `list_playlists` | playlists: `id`, `name`, `picture_count`, `on_frames`, `sharing` (owned false: shared with your owner), `giftId` | no |
 | `playlist_slides` | a page of a playlist's slides (`playlist_id`, `size`, `offset`) | no |
 | `list_albums` | albums; no args for your uploads and friends' albums (`kind` takes only `email`, the default, or `web`) | no |
-| `album_photos` | a page of an album's photos (`album_id`, `page`, `limit`) | no |
+| `album_photos` | a page of an album's photos (`album_id`, `page`, `limit`): `id`, `filename`, `md5`, `caption` | no |
 | `upload_photo_to_playlist` | uploads a photo file from your folder straight into a playlist, one ask; answers its `picture_id` | **yes** |
 | `upload_photo` | uploads a photo file into an album (`My Uploads`); answers its `picture_id` | **yes** |
 | `send_photo_to_friends` | uploads a photo file and sends it to friends' frames, one ask | **yes** |
 | `send_to_friends` | sends photos already on Nixplay to friends' frames | **yes** |
 | `put_playlist_on_frame` | a frame starts showing a playlist | **yes** |
 | `take_playlist_off_frame` | a frame stops showing a playlist | **yes** |
-| `create_playlist` | a new empty playlist (`name`) | **yes** |
+| `create_playlist` | a new empty playlist (`name`); answers its `playlistId` | **yes** |
 | `rename_playlist` | renames one (`playlist_id`, `name`) | **yes** |
 | `add_to_playlist` | adds one photo (`playlist_id`, `picture_id`) | **yes** |
 | `remove_from_playlist` | takes one slide out (`playlist_item_id`) | **yes** |
 | `delete_playlist` | deletes a playlist; its photos stay | **yes** |
-| `create_album` | a new empty album (`name`), only when your owner asks for one | **yes** |
+| `create_album` | a new empty album (`name`), only when your owner asks for one; answers its `id` | **yes** |
 | `delete_photo` | deletes one of your owner's photos (`picture_id`) | **yes** |
 
 Verbs that take `summary` show it to your owner when they're asked: say in
 plain words what will happen, with names, not ids
 (`"Send the beach photo to Nana Rose's frame"`).
+
+`put_playlist_on_frame`, `take_playlist_off_frame`, `rename_playlist`,
+`add_to_playlist`, `remove_from_playlist`, `delete_playlist` and
+`delete_photo` answer only done or failed. To see the result, read it
+again (`list_frames`, `list_playlists`, `playlist_slides`).
 
 ## Who is "Grandma"?
 
@@ -198,6 +203,13 @@ what you can (a photo already on Nixplay).
 
 ## When things fail
 
+- `bad_args`: an argument wasn't in the shape the verb takes. Ids
+  (`frame_pk`, `playlist_id`, `album_id`, `picture_id`) are numbers
+  without quotes; `playlist_item_id` is the string `playlist_slides` gave;
+  `kind` is `email` or `web`; `friends` and `picture_ids` are JSON arrays
+  inside a string; names have no double quotes or backslashes, 100
+  characters at most; `size` is 1 to 100, `limit` 1 to 1000. Fix it and
+  run the verb again.
 - `auth_failed`: the keep couldn't sign in to Nixplay. Tell your owner
   their Nixplay username or password needs checking on their Keep. Don't
   retry.

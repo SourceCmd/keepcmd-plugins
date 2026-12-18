@@ -5,10 +5,14 @@ display_name: Covers (Home Assistant)
 description: |
   Open, close and stop blinds, shades, curtains and garage doors on the
   Home Assistant connection.
-version: 1.0.0
-manifest_schema: 5
-# 0.1.59 is the first Keep Cmd with base plugins and add-ons (D-474 phase 6).
-min_daemon_version: "0.1.59"
+version: 1.1.0
+# The plugin verb contract's schema (D-539..D-545): every verb says its
+# label and what it returns, and its arguments are typed.
+manifest_schema: 7
+# Keep Cmd 0.1.82 is the first release that reads manifest_schema 7 with
+# JSON field paths in returns (C6). An older Keep refuses the plugin
+# plainly and keeps the version it has.
+min_daemon_version: "0.1.82"
 
 # An add-on: it runs on the Home Assistant connection (its address and
 # token) and is granted on its own. It shows only when the house has
@@ -16,17 +20,26 @@ min_daemon_version: "0.1.59"
 extends: verge_labs/home_assistant
 when_has: [ha.cover]
 
+# Every request goes only to the Home Assistant connection's own address
+# (its ha_url), as the base's do: the Keep runs an add-on under its
+# base's hosts, and the contract schema has every plugin name them.
+hosts: owner
+host_from: ha_url
+
+# An entity_id this add-on acts on: a cover (cover.garage_door).
+x-entity-id: &entity_id { type: string, required: true, pattern: '^cover\.[a-z0-9_]+$', max_len: 255 }
+
 verbs:
   - name: open_cover
+    label: Open a blind or garage door
     description: |
       Open a cover (cover.living_room_blinds, cover.garage_door).
     effect: change
     grant_categories: [write, control]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/cover/open_cover"
@@ -39,15 +52,15 @@ verbs:
         success_status: [200]
 
   - name: close_cover
+    label: Close a blind or garage door
     description: |
       Close a cover.
     effect: change
     grant_categories: [write, control]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/cover/close_cover"
@@ -60,15 +73,15 @@ verbs:
         success_status: [200]
 
   - name: stop_cover
+    label: Stop a blind or garage door
     description: |
       Stop a cover that is moving.
     effect: change
     grant_categories: [write, control]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/cover/stop_cover"
@@ -81,18 +94,16 @@ verbs:
         success_status: [200]
 
   - name: set_cover_position
+    label: Move a blind or garage door partway
     description: |
       Move a cover to a position from 0 (closed) to 100 (open).
     effect: change
     grant_categories: [write, control]
     args:
-      entity_id:
-        type: string
-        required: true
-      position:
-        type: integer
-        required: true
+      entity_id: *entity_id
+      position: { type: integer, required: true, min: 0, max: 100 }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/cover/set_cover_position"
