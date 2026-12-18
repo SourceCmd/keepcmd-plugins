@@ -12,13 +12,21 @@ description: |
   The token must belong to a Home Assistant administrator: the Keep reads
   the house's rooms through Home Assistant's template API, which only
   administrators may call.
-version: 1.0.0
-# Schema 5: a base plugin (D-474 §6b), with the generic kind extractor.
-manifest_schema: 5
-# 0.1.59 is the first Keep Cmd with base plugins and add-ons and the
-# kind extractor below (D-474 phase 6); an older one refuses the plugin
-# plainly.
-min_daemon_version: "0.1.59"
+version: 1.1.0
+# The plugin verb contract's schema (D-539..D-545): every verb says its
+# label and what it returns, and its arguments are typed. A base plugin
+# (D-474 §6b) with the generic kind extractor, as since schema 5.
+manifest_schema: 7
+# Keep Cmd 0.1.81 is the first release that reads manifest_schema 7. An
+# older Keep refuses the plugin plainly and keeps the version it has.
+min_daemon_version: "0.1.81"
+
+# Home Assistant runs on the household's own network: every request goes
+# only to the address the connection's ha_url names (http only to a
+# private address or a .local, .lan or .home.arpa name), never to one an
+# agent sends. Never on a phone.
+hosts: owner
+host_from: ha_url
 
 role: base
 # The entity summary in an agent's prompt counts entities per room.
@@ -63,23 +71,36 @@ credentials:
 # Keep's own {{...}} templating leaves them alone. Arguments travel as the
 # template's variables, escaped with json_string, never as template text.
 
+# An entity_id is Home Assistant's own: a domain, a dot and an object id,
+# lower-case letters, digits and underscores (light.kitchen_ceiling).
+x-entity-id: &entity_id { type: string, required: true, pattern: '^[a-z0-9_]+\.[a-z0-9_]+$', max_len: 255 }
+
 verbs:
   - name: get_state
+    label: Check a device
     description: Read the current state and attributes of one Home Assistant entity.
     effect: read
     grant_categories: [read]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    # The entity's JSON as Home Assistant gives it: its attributes differ
+    # by kind (a thermostat's hvac_modes, a light's brightness), so the
+    # answer is whole.
+    returns: [text]
+    errors: [unknown_entity]
     http:
       method: GET
-      url: "{{config.ha_url}}/api/states/{{urlquery(args.entity_id)}}"
+      # The Keep puts an argument in a hosts: owner path as one
+      # percent-encoded segment.
+      url: "{{config.ha_url}}/api/states/{{args.entity_id}}"
       headers:
         Authorization: "Bearer {{credentials.ha_token}}"
       response:
         success_status: [200]
+        # Home Assistant answers 404 for an entity it doesn't have.
+        errors:
+          - { code: unknown_entity, status: 404 }
 
   - name: list_entities
     description: |
@@ -87,14 +108,15 @@ verbs:
       room (area). Filter with kind (ha.light or light) and area (a room's
       name, any case); with neither, every entity, which in a real house
       is hundreds: filter.
+    label: List the house's devices
     effect: read
     grant_categories: [read]
     args:
-      kind:
-        type: string
-      area:
-        type: string
+      kind: { type: string, pattern: '^(ha\.)?[a-z0-9_]+$', max_len: 64 }
+      area: { type: string, max_len: 200 }
     output: json
+    # The template already answers only entity_id, name, state and area.
+    returns: [text]
     http:
       method: POST
       url: "{{config.ha_url}}/api/template"
@@ -113,22 +135,21 @@ verbs:
       its service data, entity_id included, as JSON text in a string
       ("{\"entity_id\": \"fan.bedroom\", \"percentage\": 50}"). Asks
       first by default: prefer an add-on's verb when one fits.
+    label: Call a Home Assistant service
     effect: change
     grant_categories: [write, control]
     args:
-      domain:
-        type: string
-        required: true
-      service:
-        type: string
-        required: true
-      data:
-        type: string
-        required: true
+      domain: { type: string, required: true, pattern: '^[a-z0-9_]+$', max_len: 64 }
+      service: { type: string, required: true, pattern: '^[a-z0-9_]+$', max_len: 64 }
+      # The request's whole body: a JSON object.
+      data: { type: string, required: true, pattern: '^\s*\{[\s\S]*\}\s*$', max_len: 2000 }
     output: json
+    # Done or failed: Home Assistant's answer is the states the call
+    # changed; read one with get_state.
+    returns: []
     http:
       method: POST
-      url: "{{config.ha_url}}/api/services/{{urlquery(args.domain)}}/{{urlquery(args.service)}}"
+      url: "{{config.ha_url}}/api/services/{{args.domain}}/{{args.service}}"
       headers:
         Authorization: "Bearer {{credentials.ha_token}}"
         Content-Type: application/json

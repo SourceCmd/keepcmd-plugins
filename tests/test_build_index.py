@@ -512,10 +512,10 @@ class RealCatalog(unittest.TestCase):
         self.assertNotIn("skills", index)
         for slug, entry in index["plugins"].items():
             self.assertNotIn("skill.md", entry["files"], slug)
-            # The Home Assistant family needs base plugins and add-ons.
-            # club_automation 0.4.0 is the contract schema (7).
-            want = "0.1.59" if slug.startswith("verge_labs/home_assistant") else "0.1.58"
-            if slug == "verge_labs/club_automation":
+            # club_automation 0.4.0 and the Home Assistant family (1.1.0)
+            # are the contract schema (7).
+            want = "0.1.58"
+            if slug == "verge_labs/club_automation" or slug.startswith("verge_labs/home_assistant"):
                 want = "0.1.81"  # the first Keep Cmd release that reads schema 7
             self.assertEqual(entry.get("min_daemon_version"), want, slug)
         self.assertTrue(index["modules"])

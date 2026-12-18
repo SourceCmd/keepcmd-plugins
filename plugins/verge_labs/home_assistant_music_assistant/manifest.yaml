@@ -16,10 +16,13 @@ description: |
   whatever Music Assistant is connected to — Spotify, a local library,
   radio — is reachable through the same verbs, and playback lands on
   whatever speakers HA can drive.
-version: 1.0.0
-manifest_schema: 5
-# 0.1.59 is the first Keep Cmd with base plugins and add-ons (D-474 phase 6).
-min_daemon_version: "0.1.59"
+version: 1.1.0
+# The plugin verb contract's schema (D-539..D-545): every verb says its
+# label and what it returns, and its arguments are typed.
+manifest_schema: 7
+# Keep Cmd 0.1.81 is the first release that reads manifest_schema 7. An
+# older Keep refuses the plugin plainly and keeps the version it has.
+min_daemon_version: "0.1.81"
 
 # An add-on: it runs on the Home Assistant connection (its address and
 # token; no token of its own any more) and is granted on its own. It shows
@@ -28,6 +31,15 @@ min_daemon_version: "0.1.59"
 extends: verge_labs/home_assistant
 when_has: [ha.music_assistant]
 covers: [ha.media_player]
+
+# Every request goes only to the Home Assistant connection's own address
+# (its ha_url), as the base's do: the Keep runs an add-on under its
+# base's hosts, and the contract schema has every plugin name them.
+hosts: owner
+host_from: ha_url
+
+# An entity_id this add-on acts on: a media player (media_player.kitchen).
+x-entity-id: &entity_id { type: string, required: true, pattern: '^media_player\.[a-z0-9_]+$', max_len: 255 }
 
 # search and browse_library need Music Assistant's config entry id; they
 # look it up first, through the template API (the base's token is an
@@ -39,6 +51,7 @@ verbs:
   # ── Discovery (read) ────────────────────────────────────────────────
 
   - name: list_players
+    label: List the speakers
     description: |
       Return every entity Home Assistant exposes, with state and
       attributes. The speakers are the `media_player.*` ones — filter for
@@ -55,6 +68,7 @@ verbs:
     effect: read
     grant_categories: [read]
     output: json
+    returns: [text]
     http:
       method: GET
       url: "{{config.ha_url}}/api/states"
@@ -64,6 +78,7 @@ verbs:
         success_status: [200]
 
   - name: get_player
+    label: Check a speaker
     description: |
       Read one speaker's full state: whether it is playing, what is
       playing (media_title, media_artist, media_album_name),
@@ -76,10 +91,10 @@ verbs:
     effect: read
     grant_categories: [read]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: [text]
+    errors: [unknown_entity]
     http:
       method: GET
       url: "{{config.ha_url}}/api/states/{{args.entity_id}}"
@@ -87,8 +102,12 @@ verbs:
         Authorization: "Bearer {{credentials.ha_token}}"
       response:
         success_status: [200]
+        # Home Assistant answers 404 for an entity it doesn't have.
+        errors:
+          - { code: unknown_entity, status: 404 }
 
   - name: get_queue
+    label: Check what's playing next
     description: |
       Read what a player is playing now and what comes next —
       `current_item` and `next_item` with their names and metadata. Use it
@@ -96,10 +115,9 @@ verbs:
     effect: read
     grant_categories: [read]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: [text]
     http:
       method: POST
       # ?return_response is not optional decoration. get_queue is a
@@ -115,6 +133,7 @@ verbs:
         success_status: [200]
 
   - name: search
+    label: Search for music
     description: |
       Search everything Music Assistant can reach — the local library and
       every streaming provider it is connected to. Results come back
@@ -135,16 +154,11 @@ verbs:
     effect: read
     grant_categories: [read]
     args:
-      name:
-        type: string
-        required: true
-      limit:
-        type: integer
-        required: false
-      library_only:
-        type: boolean
-        required: false
+      name: { type: string, required: true, max_len: 200 }
+      limit: { type: integer, required: false, min: 1, max: 50 }
+      library_only: { type: boolean, required: false }
     output: json
+    returns: [text]
     steps:
       - name: entry
         method: POST
@@ -174,6 +188,7 @@ verbs:
           success_status: [200]
 
   - name: browse_library
+    label: Browse the music library
     description: |
       List what is in the library for one media type — "what albums do we
       have?", "show me the playlists". `media_type` is required and is one
@@ -188,22 +203,14 @@ verbs:
     effect: read
     grant_categories: [read]
     args:
-      media_type:
-        type: string
-        required: true
-      search:
-        type: string
-        required: false
-      limit:
-        type: integer
-        required: false
-      offset:
-        type: integer
-        required: false
-      order_by:
-        type: string
-        required: false
+      media_type: { type: enum, required: true, values: [artist, album, track, playlist, radio, audiobook, podcast] }
+      search: { type: string, required: false, max_len: 200 }
+      limit: { type: integer, required: false, min: 1, max: 500 }
+      offset: { type: integer, required: false, min: 0 }
+      # Music Assistant's sort keys (name, year, random, name_desc, ...).
+      order_by: { type: string, required: false, pattern: '^[a-z_]+$', max_len: 32 }
     output: json
+    returns: [text]
     steps:
       - name: entry
         method: POST
@@ -233,6 +240,7 @@ verbs:
   # ── Playing something (write) ───────────────────────────────────────
 
   - name: play_media
+    label: Play music
     description: |
       Play something on a speaker. This is the verb the plugin exists for.
 
@@ -258,19 +266,13 @@ verbs:
       worse than letting Music Assistant work it out.
     grant_categories: [write, playback, content]
     args:
-      entity_id:
-        type: string
-        required: true
-      media_id:
-        type: string
-        required: true
-      enqueue:
-        type: string
-        required: false
-      radio_mode:
-        type: boolean
-        required: false
+      entity_id: *entity_id
+      # A name or a uri from search.
+      media_id: { type: string, required: true, max_len: 500 }
+      enqueue: { type: enum, required: false, values: [play, replace, next, replace_next, add] }
+      radio_mode: { type: boolean, required: false }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/music_assistant/play_media"
@@ -285,16 +287,16 @@ verbs:
   # ── Transport (write) ───────────────────────────────────────────────
 
   - name: play
+    label: Resume the music
     description: |
       Resume a paused speaker. Starts nothing on its own — an idle player
       with an empty queue has nothing to resume, so "put some music on"
       is play_media.
     grant_categories: [write, playback]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/media_play"
@@ -307,13 +309,13 @@ verbs:
         success_status: [200]
 
   - name: pause
+    label: Pause the music
     description: Pause a speaker.
     grant_categories: [write, playback]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/media_pause"
@@ -326,13 +328,13 @@ verbs:
         success_status: [200]
 
   - name: next_track
+    label: Skip to the next track
     description: Skip to the next track in a speaker's queue.
     grant_categories: [write, playback]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/media_next_track"
@@ -345,16 +347,16 @@ verbs:
         success_status: [200]
 
   - name: previous_track
+    label: Go back a track
     description: |
       Go back in a speaker's queue. As in every music player the first
       call usually restarts the current track rather than moving back one,
       so "go back a song" may take two.
     grant_categories: [write, playback]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/media_previous_track"
@@ -367,6 +369,7 @@ verbs:
         success_status: [200]
 
   - name: seek
+    label: Jump within a track
     description: |
       Jump to a position in the current track. `position_seconds` counts
       from the START of the track, so a relative request ("skip the
@@ -374,13 +377,10 @@ verbs:
       first.
     grant_categories: [write, playback]
     args:
-      entity_id:
-        type: string
-        required: true
-      position_seconds:
-        type: integer
-        required: true
+      entity_id: *entity_id
+      position_seconds: { type: integer, required: true, min: 0, max: 86400 }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/media_seek"
@@ -393,16 +393,14 @@ verbs:
         success_status: [200]
 
   - name: set_shuffle
+    label: Turn shuffle on or off
     description: Turn shuffle on or off for a speaker. `shuffle` is a boolean.
     grant_categories: [write, playback]
     args:
-      entity_id:
-        type: string
-        required: true
-      shuffle:
-        type: boolean
-        required: true
+      entity_id: *entity_id
+      shuffle: { type: boolean, required: true }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/shuffle_set"
@@ -415,18 +413,16 @@ verbs:
         success_status: [200]
 
   - name: set_repeat
+    label: Set repeat
     description: |
       Set repeat mode. `repeat` is a STRING — one of `off`, `one` (repeat
       this track) or `all` (repeat the queue). Not a boolean.
     grant_categories: [write, playback]
     args:
-      entity_id:
-        type: string
-        required: true
-      repeat:
-        type: string
-        required: true
+      entity_id: *entity_id
+      repeat: { type: enum, required: true, values: ["off", one, all] }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/repeat_set"
@@ -441,6 +437,7 @@ verbs:
   # ── Volume (write) ──────────────────────────────────────────────────
 
   - name: set_volume
+    label: Change a speaker's volume
     description: |
       Set a speaker's volume. `volume_level` is a FRACTION FROM 0.0 TO
       1.0, not a percentage — 0.35 is a normal listening level and 35 is
@@ -451,13 +448,10 @@ verbs:
       a sensible step. Never jump to a level you picked yourself.
     grant_categories: [write, volume]
     args:
-      entity_id:
-        type: string
-        required: true
-      volume_level:
-        type: number
-        required: true
+      entity_id: *entity_id
+      volume_level: { type: number, required: true, min: 0, max: 1 }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/volume_set"
@@ -470,19 +464,17 @@ verbs:
         success_status: [200]
 
   - name: set_mute
+    label: Mute or unmute a speaker
     description: |
       Mute or unmute a speaker. Independent of volume, so unmuting
       restores whatever level was set — this is the safe way to silence a
       room without losing its setting.
     grant_categories: [write, volume]
     args:
-      entity_id:
-        type: string
-        required: true
-      muted:
-        type: boolean
-        required: true
+      entity_id: *entity_id
+      muted: { type: boolean, required: true }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/volume_mute"
@@ -495,15 +487,15 @@ verbs:
         success_status: [200]
 
   - name: turn_off
+    label: Turn off a speaker
     description: |
       Turn a speaker off entirely, rather than pausing it. Use pause for
       "stop the music" — this is for "shut the speaker down".
     grant_categories: [write, playback]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/turn_off"
@@ -518,6 +510,7 @@ verbs:
   # ── Multi-room (write) ──────────────────────────────────────────────
 
   - name: transfer_queue
+    label: Move the music to another room
     description: |
       Move what is playing from one speaker to another — "I'm going
       upstairs, bring the music". `entity_id` is where the music is going
@@ -531,16 +524,11 @@ verbs:
       `auto_play` defaults to true so the music actually continues.
     grant_categories: [write, playback, grouping]
     args:
-      entity_id:
-        type: string
-        required: true
-      source_player:
-        type: string
-        required: true
-      auto_play:
-        type: boolean
-        required: false
+      entity_id: *entity_id
+      source_player: { type: string, required: true, pattern: '^media_player\.[a-z0-9_]+$', max_len: 255 }
+      auto_play: { type: boolean, required: false }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/music_assistant/transfer_queue"
@@ -553,6 +541,7 @@ verbs:
         success_status: [200]
 
   - name: join_players
+    label: Group speakers
     description: |
       Group speakers so they play together — "put this on everywhere
       downstairs". `entity_id` is the LEADER, whose music the others
@@ -563,13 +552,12 @@ verbs:
       for approval by default.
     grant_categories: [write, grouping]
     args:
-      entity_id:
-        type: string
-        required: true
-      members_json:
-        type: string
-        required: true
+      entity_id: *entity_id
+      # A JSON array of media_player entity_ids, as a string: it is the
+      # body's group_members as it stands, so nothing else may ride in it.
+      members_json: { type: string, required: true, max_len: 2000, pattern: '^\[\s*"media_player\.[a-z0-9_]+"(\s*,\s*"media_player\.[a-z0-9_]+")*\s*\]$' }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/join"
@@ -582,16 +570,16 @@ verbs:
         success_status: [200]
 
   - name: unjoin_player
+    label: Take a speaker out of a group
     description: |
       Remove one speaker from its group, leaving the rest playing. The
       speaker stops. Check group_members from get_player first so you know
       what the group currently is.
     grant_categories: [write, grouping]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/media_player/unjoin"
@@ -606,29 +594,27 @@ verbs:
   # ── Announcements (write) ───────────────────────────────────────────
 
   - name: play_announcement
+    label: Play a sound over the music
     description: |
       Play a sound on a speaker over whatever is playing, then return to
       the music. `url` points at an audio file Home Assistant can reach.
 
       This is NOT text-to-speech. To SPEAK to the household, use a Home
-      Assistant voice satellite (verge_labs/home_assistant, the announce
-      verb) — that is what it is for.
+      Assistant voice satellite (the Announce add-on,
+      verge_labs/home_assistant_announce) — that is what it is for.
 
       `use_pre_announce` plays a chime first so the room knows something
       is coming. Volume is the player's own; there is deliberately no
       override, since a wrong announcement volume cannot be un-heard.
     grant_categories: [write, announce]
     args:
-      entity_id:
-        type: string
-        required: true
-      url:
-        type: string
-        required: true
-      use_pre_announce:
-        type: boolean
-        required: false
+      entity_id: *entity_id
+      # An audio file's address, which Home Assistant fetches itself: the
+      # Keep never sends a request to it. http or https, one line.
+      url: { type: string, required: true, max_len: 2000, pattern: '^https?://[^\s"\\]+$' }
+      use_pre_announce: { type: boolean, required: false }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/music_assistant/play_announcement"
@@ -690,7 +676,7 @@ default_rules:
 
   # Grouping is the one control that changes rooms nobody asked about: joining
   # stops whatever the members were playing, unjoining silences one of them.
-  # Ask, matching verge_labs/sonos.
+  # Ask.
   - action: external_resource.verge_labs/home_assistant_music_assistant.join_players
     decision: ask
   - action: external_resource.verge_labs/home_assistant_music_assistant.unjoin_player

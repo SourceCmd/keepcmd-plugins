@@ -242,8 +242,9 @@ Plays a sound over the music and then returns to it. `url` must point at
 audio Home Assistant can reach. `use_pre_announce: true` plays a chime first.
 
 **It cannot say words.** To speak to the household, use a Home Assistant
-voice satellite — `verge_labs/home_assistant`, the `announce` verb. That is
-what it is for.
+voice satellite — the Announce add-on
+(`verge_labs/home_assistant_announce`), its `announce` verb. That is what
+it is for.
 
 Asks for approval by default: it interrupts a room, and unlike a wrong volume
 it cannot be un-heard.
@@ -266,7 +267,7 @@ for anything:
   integration isn't set up on this Home Assistant, or its add-on is stopped.
   Nothing here works until a person fixes that; the plain `media_player`
   verbs may still work, but playing by name will not.
-- **404 on `get_player`** — no such entity. Re-run `list_players`; don't retry
+- **404 on `get_player`** (`unknown_entity`) — no such entity. Re-run `list_players`; don't retry
   the same id.
 - **400 on `set_volume`** — almost always a percentage. It is 0.0–1.0.
 - **400 on `set_repeat`** — `repeat` must be `off`, `one` or `all`.

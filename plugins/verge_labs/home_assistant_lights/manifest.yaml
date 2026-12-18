@@ -5,10 +5,13 @@ display_name: Lights (Home Assistant)
 description: |
   Turn lights, switches and fans on and off, dim lights, and activate
   the scenes the household set up, on the Home Assistant connection.
-version: 1.0.0
-manifest_schema: 5
-# 0.1.59 is the first Keep Cmd with base plugins and add-ons (D-474 phase 6).
-min_daemon_version: "0.1.59"
+version: 1.1.0
+# The plugin verb contract's schema (D-539..D-545): every verb says its
+# label and what it returns, and its arguments are typed.
+manifest_schema: 7
+# Keep Cmd 0.1.81 is the first release that reads manifest_schema 7. An
+# older Keep refuses the plugin plainly and keeps the version it has.
+min_daemon_version: "0.1.81"
 
 # An add-on: it runs on the Home Assistant connection (its address and
 # token) and is granted on its own. It shows only when the house has
@@ -16,17 +19,27 @@ min_daemon_version: "0.1.59"
 extends: verge_labs/home_assistant
 when_has: [ha.light, ha.switch, ha.fan, ha.scene]
 
+# Every request goes only to the Home Assistant connection's own address
+# (its ha_url), as the base's do: the Keep runs an add-on under its
+# base's hosts, and the contract schema has every plugin name them.
+hosts: owner
+host_from: ha_url
+
+# An entity_id this add-on acts on: a light, switch or fan (light.kitchen);
+# turn_on and turn_off call the entity's own domain's service.
+x-entity-id: &entity_id { type: string, required: true, pattern: '^(light|switch|fan)\.[a-z0-9_]+$', max_len: 255 }
+
 verbs:
   - name: turn_on
+    label: Turn on a light or switch
     description: |
       Turn on a light, switch or fan (light.kitchen, switch.porch).
     effect: change
     grant_categories: [write, control]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/{{before_dot(args.entity_id)}}/turn_on"
@@ -39,15 +52,15 @@ verbs:
         success_status: [200]
 
   - name: turn_off
+    label: Turn off a light or switch
     description: |
       Turn off a light, switch or fan.
     effect: change
     grant_categories: [write, control]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: *entity_id
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/{{before_dot(args.entity_id)}}/turn_off"
@@ -60,18 +73,16 @@ verbs:
         success_status: [200]
 
   - name: set_brightness
+    label: Dim a light
     description: |
       Turn a light on at a brightness: brightness_pct from 1 to 100.
     effect: change
     grant_categories: [write, control]
     args:
-      entity_id:
-        type: string
-        required: true
-      brightness_pct:
-        type: integer
-        required: true
+      entity_id: { type: string, required: true, pattern: '^light\.[a-z0-9_]+$', max_len: 255 }
+      brightness_pct: { type: integer, required: true, min: 0, max: 100 }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/light/turn_on"
@@ -84,15 +95,15 @@ verbs:
         success_status: [200]
 
   - name: set_scene
+    label: Set a scene
     description: |
       Activate a scene the household made (scene.movie_night).
     effect: change
     grant_categories: [write, scenes]
     args:
-      entity_id:
-        type: string
-        required: true
+      entity_id: { type: string, required: true, pattern: '^scene\.[a-z0-9_]+$', max_len: 255 }
     output: json
+    returns: []
     http:
       method: POST
       url: "{{config.ha_url}}/api/services/scene/turn_on"

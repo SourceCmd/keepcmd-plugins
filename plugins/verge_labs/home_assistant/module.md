@@ -54,11 +54,13 @@ keepcmd resource invoke home_assistant call_service '{"domain":"fan","service":"
 
 `data` is the service data as JSON text in a string. It asks the household
 every time by default, so prefer an add-on's verb when one fits, and say
-that you're waiting for approval.
+that you're waiting for approval. It answers only done or failed: read the
+entity with `get_state` afterwards to see what changed.
 
 ## When a call fails
 
-- **404:** no such `entity_id`. Look it up again; don't retry the same id.
+- **404** (`unknown_entity`): no such `entity_id`. Look it up again;
+  don't retry the same id.
 - **401 or 403:** the connection's token is wrong or isn't an
   administrator's. Tell the household; only they can fix it.
 
