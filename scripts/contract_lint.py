@@ -198,10 +198,51 @@ def refers_to_args(text):
     return any(re.search(r"\bargs\.", expr) for expr in re.findall(r"\{\{(.*?)\}\}", text, re.S))
 
 
-def check_device_url(where, url, problems):
+STEP_REF = r"\s*steps\.[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*\s*"
+PATH_ARG_TYPES = ("integer", "int", "enum")
+
+
+def literal_host(url):
+    """The host a url writes out, or None when a template names it."""
+    m = re.match(r"https?://([^/?#]+)", url)
+    return m.group(1).lower() if m and "{{" not in m.group(1) else None
+
+
+def on_upload_host(host, upload_hosts):
+    return any(host == h or (h.startswith("*.") and host.split(".", 1)[1:] == [h[2:]])
+               for h in upload_hosts if isinstance(h, str))
+
+
+def check_step_ids(where, url, upload_hosts, problems):
+    """§7.2 rule 5: an earlier answer in a url that writes its host out."""
+    if not isinstance(url, str):
+        return
+    host = literal_host(url)
+    refs = [e for e in re.findall(r"\{\{(.*?)\}\}", url, re.S) if re.search(r"\bsteps\.", e)]
+    if host is None or not refs or on_upload_host(host, upload_hosts):
+        return
+    if not url.startswith("https://"):
+        problems.append("%s: a url taking an id from an earlier answer must start with https://" % where)
+    elif not all(re.fullmatch(STEP_REF, e) for e in refs):
+        problems.append("%s: url may take an earlier answer only as {{steps.<step>.<capture>}}, alone" % where)
+
+
+def check_device_url(where, url, problems, args=None, schema=0, upload_hosts=()):
+    # §7.2 rule 4: an upload address, an earlier answer whole.
+    if isinstance(url, str) and upload_hosts and re.fullmatch(r"\{\{" + STEP_REF + r"\}\}", url):
+        return
     if not isinstance(url, str) or not url.lower().startswith("https://"):
         problems.append("%s: url must start with https://" % where)
     elif refers_to_args(before_query(url)):
+        # Rule 2: in the contract schema an integer or an enum may sit in the path.
+        if schema >= CONTRACT_SCHEMA and literal_host(url):
+            for e in re.findall(r"\{\{(.*?)\}\}", before_query(url), re.S):
+                for name in re.findall(r"\bargs\.([^\s,()|]*)", e):
+                    spec = (args or {}).get(name)
+                    if not isinstance(spec, dict) or spec.get("type") not in PATH_ARG_TYPES:
+                        problems.append("%s: url has {{args.%s}} in its path; on a device only integer and "
+                                        "enum arguments may go there" % (where, name))
+            return
         problems.append("%s: url has {{args.*}} in its scheme, host or path; arguments may go only "
                         "in query, form, JSON body and header values" % where)
 
@@ -269,6 +310,10 @@ def lint(manifest):
         if isinstance(h, str) and h.startswith("*.") and DNS_NAME_RE.match(h[2:]) and is_public_suffix(h[2:]):
             problems.append("upload_hosts[%d] %r: %s is a public suffix" % (i, h, h[2:]))
 
+    for v in verbs:
+        for what, req in requests_of(v):
+            check_step_ids("verb %r %s" % (v.get("name"), what), req.get("url"), manifest.get("upload_hosts") or [], problems)
+
     # §7.3 hosts_pattern.
     pattern = (device or {}).get("hosts_pattern")
     if pattern is not None:
@@ -307,9 +352,6 @@ def lint(manifest):
                 problems.append("verb %r runs on a device, so it must be declarative (http: or steps:)" % name)
             if not str(field(v, name, "label") or "").strip():
                 problems.append("verb %r runs on a device and has no label" % name)
-            for arg, spec in sorted((v.get("args") or {}).items()):
-                if isinstance(spec, dict) and spec.get("type") == "file":
-                    problems.append("verb %r arg %r is type: file, which a device can't supply" % (name, arg))
             targets = [v]
             cw = field(v, name, "confirm_with")
             if cw:
@@ -317,12 +359,17 @@ def lint(manifest):
                     problems.append("verb %r confirm_with names no verb %r" % (name, cw))
                 else:
                     targets.append(by_name[cw])
+                    for arg, spec in sorted((by_name[cw].get("args") or {}).items()):
+                        if isinstance(spec, dict) and spec.get("type") == "file":
+                            problems.append("verb %r arg %r is type: file, which a confirm_with verb "
+                                            "can't take on a device" % (cw, arg))
             for t in targets:
                 if t.get("name") in checked:
                     continue
                 checked.add(t.get("name"))
                 for what, req in requests_of(t):
-                    check_device_url("verb %r %s" % (t.get("name"), what), req.get("url"), problems)
+                    check_device_url("verb %r %s" % (t.get("name"), what), req.get("url"), problems,
+                                     t.get("args"), schema, manifest.get("upload_hosts") or [])
         for what, req in session_requests(manifest.get("session")):
             url = req.get("url")
             if not isinstance(url, str) or not url.lower().startswith("https://"):
