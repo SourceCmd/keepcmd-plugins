@@ -82,13 +82,8 @@ One speaker usually appears **more than once**: its own integration's entity
 suffix (`media_player.kitchen_speaker` and `media_player.kitchen_2`). Music
 Assistant's players are the ones carrying `mass_player_type`. **Music
 Assistant acts only on those.** `play_media` and `transfer_queue` refuse any
-other entity with `not_music_assistant_player`: when you see it, take that
-speaker's Music Assistant player from `list_players` and correct your notes.
-
-So take players from `list_players`, not from `list_entities` (which finds
-the other copies too). And
-after starting music, `get_player` a few seconds later: `state` should be
-`playing`. If it isn't, say so; don't announce music that isn't on.
+other entity with `not_music_assistant_player`. `list_players` returns only
+Music Assistant's players; `list_entities` finds the other copies too.
 
 ### What's playing, and what's next
 
