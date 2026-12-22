@@ -58,20 +58,20 @@ to 0 loses it.
 keepcmd resource invoke home_assistant_music_assistant list_players
 ```
 
-This returns **every entity Home Assistant knows about**, which on a real
-installation is a lot. The speakers are the `media_player.*` ones. Each
-carries `entity_id`, `friendly_name`, `state` (`playing` / `paused` / `idle`
-/ `off`), `volume_level`, `group_members`, and when something is on,
-`media_title` and `media_artist`.
+This returns **Music Assistant's players and nothing else**, each with
+`entity_id`, `name`, `area` (its room, or null), `state` (`playing` /
+`paused` / `idle` / `off` / `unavailable`), `volume_level`, `group_members`,
+and when something is on, `media_title` and `media_artist`. These are the
+speakers every verb here acts on.
 
-Once you know which speaker you want, use `get_player` — it is one entity
-instead of hundreds:
+Once you know which speaker you want, use `get_player` for just that one:
 
 ```
 keepcmd resource invoke home_assistant_music_assistant get_player '{"entity_id":"media_player.kitchen"}'
 ```
 
-Match a room by `friendly_name`, case-insensitively. If nothing matches, say
+Match a room by `area`, or by `name` (case-insensitively) when the area is
+null; skip `unavailable` players. If nothing matches, say
 which speakers *do* exist rather than guessing at the closest one — starting
 music in the wrong room at 7am is a real cost.
 
@@ -85,8 +85,8 @@ Assistant acts only on those.** `play_media` and `transfer_queue` refuse any
 other entity with `not_music_assistant_player`: when you see it, take that
 speaker's Music Assistant player from `list_players` and correct your notes.
 
-So pick a player with `mass_player_type`, matching the room by its name; an
-entity found by area through `list_entities` is often the other copy. And
+So take players from `list_players`, not from `list_entities` (which finds
+the other copies too). And
 after starting music, `get_player` a few seconds later: `state` should be
 `playing`. If it isn't, say so; don't announce music that isn't on.
 
