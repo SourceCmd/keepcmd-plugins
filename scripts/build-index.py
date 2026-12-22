@@ -183,7 +183,7 @@ def validate_verbs(slug, manifest):
         seen.add(name)
 
         # A verb is one request (http:) or, from manifest_schema 4 (D-453),
-        # a chain of 2 to 5 (steps:). The keep's own parser checks the rest
+        # a chain of 2 to 6 (steps:; 6 from Keep Cmd 0.1.95). The keep's own parser checks the rest
         # when the catalog is published.
         http = verb.get("http")
         steps = verb.get("steps")
@@ -193,8 +193,8 @@ def validate_verbs(slug, manifest):
             if int(manifest.get("manifest_schema") or 0) < 4:
                 sys.exit("%s: verb %r uses steps:, which needs manifest_schema 4"
                          % (slug, name))
-            if not isinstance(steps, list) or not 2 <= len(steps) <= 5:
-                sys.exit("%s: verb %r needs 2 to 5 steps" % (slug, name))
+            if not isinstance(steps, list) or not 2 <= len(steps) <= 6:
+                sys.exit("%s: verb %r needs 2 to 6 steps" % (slug, name))
             requests = steps
         elif http is not None:
             requests = [http]
@@ -344,6 +344,14 @@ def check_module_coverage(slug, manifest, plugin_dir):
     return warnings
 
 
+def device_verbs(manifest):
+    """The verbs that can run on people's own phones, in the manifest's
+    order: a chief of staff reads them before the plugin is installed."""
+    block = (manifest.get("device") or {}).get("verbs") or {}
+    return [v["name"] for v in manifest.get("verbs") or []
+            if v["name"] in block or "device" in (v.get("runs_on") or [])]
+
+
 def build_entry(slug, plugin_dir):
     with open(os.path.join(plugin_dir, "manifest.yaml")) as f:
         manifest = yaml.safe_load(f)
@@ -402,6 +410,9 @@ def build_entry(slug, plugin_dir):
     for key in ("role", "extends", "when_has"):
         if key in fields:
             entry[key] = fields[key]
+    phones = device_verbs(manifest)
+    if phones:
+        entry["device_verbs"] = phones
     return entry, check_module_coverage(slug, manifest, plugin_dir)
 
 

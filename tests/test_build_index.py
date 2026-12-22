@@ -425,7 +425,8 @@ class Contract(unittest.TestCase):
         self.assertEqual(self.problems(contract_manifest(dev, url="https://{{config.host}}/x?id={{args.id}}")), [])
         self.refused(contract_manifest(dev, "    runs_on: [keep]\n"), "verb 'get_it' is in device.verbs and says runs_on: [keep]")
         self.refused(contract_manifest(dev, "    runs_on: [phone]\n"), "runs_on must list")
-        self.refused(contract_manifest(dev, args="    args:\n      photo: {type: file}\n"), "type: file")
+        # A file: the person's phone uses its own copy (D-584).
+        self.assertEqual(self.problems(contract_manifest(dev, args="    args:\n      photo: {type: file}\n")), [])
         self.refused(contract_manifest(dev, "    confirm_with: nope\n"), "confirm_with names no verb")
         self.refused(contract_manifest(dev, schema=5), "a device: block needs manifest_schema 6")
         self.refused(contract_manifest("", "    runs_on: [device]\n"), "must name hosts")
@@ -513,14 +514,21 @@ class RealCatalog(unittest.TestCase):
         for slug, entry in index["plugins"].items():
             self.assertNotIn("skill.md", entry["files"], slug)
             # club_automation 0.4.0 is the contract schema (7); nixplay
-            # 0.4.0 and the Home Assistant family (1.1.0) are too, with
+            # and the Home Assistant family (1.1.0) are too, with
             # JSON field paths in returns (C6).
             want = "0.1.58"
             if slug == "verge_labs/club_automation":
                 want = "0.1.81"  # the first Keep Cmd release that reads schema 7
-            elif slug == "verge_labs/nixplay" or slug.startswith("verge_labs/home_assistant"):
+            elif slug == "verge_labs/nixplay":
+                want = "0.1.95"  # the first with photos on people's phones (D-584)
+            elif slug.startswith("verge_labs/home_assistant"):
                 want = "0.1.82"  # the first Keep Cmd release with C6
             self.assertEqual(entry.get("min_daemon_version"), want, slug)
+        # What can run on people's own phones, read before an install.
+        phones = {slug: e["device_verbs"] for slug, e in index["plugins"].items() if "device_verbs" in e}
+        self.assertEqual(sorted(phones), ["verge_labs/club_automation", "verge_labs/nixplay"])
+        self.assertEqual(phones["verge_labs/nixplay"],
+                         ["list_friends", "list_playlists", "upload_photo_to_playlist", "send_photo_to_friends"])
         self.assertTrue(index["modules"])
         for mid, entry in index["modules"].items():
             self.assertEqual(sorted(entry), ["files", "name", "summary", "version"], mid)

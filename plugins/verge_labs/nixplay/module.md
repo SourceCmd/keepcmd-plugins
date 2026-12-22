@@ -9,7 +9,8 @@ description: >
   tidy, delete, put on or take off a frame), albums and their photos,
   playlists shared with the owner (often how a relative's frame is fed), and
   Nixplay friends, whose frames get photos through Nixplay's send-to-friend.
-  Through the nixplay plugin, signed in as the owner.
+  Through the nixplay plugin, signed in as the owner, or as whoever asked,
+  from their own phone.
 ---
 
 # Nixplay frames
@@ -20,8 +21,10 @@ skill's folder name (`…-nixplay` means `nixplay`). Use it as it is; there's
 no need to list your resources. Arguments are one JSON object in single
 quotes.
 
-Everything is done as **your owner**, on their Nixplay account, whoever in
-the chat asked. **Running a verb that sends or changes something is what
+Without `--for`, everything is done as **your owner**, on their Nixplay
+account. When someone else in the chat wants a photo sent for themselves, it
+goes from their account and their phone: see "As someone else in the chat".
+**Running a verb that sends or changes something is what
 asks your owner** (unless they've allowed it): the command waits for their
 answer, then returns the result, or fails with `denied`. Nothing asks them
 before you run it. So never say you've asked, or that something is waiting
@@ -165,17 +168,13 @@ when they have none, send it as a friend:
 1. Which photo: the one the person who tagged you just shared. If they
    shared several and said "these", do each; if it's unclear which, ask.
 2. Who: the friend's `username` (above).
-3. The photo is stored in your owner's `My Uploads` album. Its id: take
-   it from your notes; if it isn't there, run `list_albums` with no args
-   and take the `id` of the entry whose `title` is `My Uploads`, then
-   write it in your notes. Look it up again only if a call says the album
-   isn't there. Never make an album for photos from the chat.
-4. Upload and send in one go, one ask:
+3. Upload and send in one go, one ask:
    ```
-   keepcmd resource invoke <connection> send_photo_to_friends '{"summary":"Send the photo Sam just shared to Nana Rose","photo":"chat-files/3f9c2a1b7d40/8e1f-IMG_2041.jpg","album_id":123456,"friends":"[\"nana@example.com\"]"}'
+   keepcmd resource invoke <connection> send_photo_to_friends '{"summary":"Send the photo Sam just shared to Nana Rose","photo":"chat-files/3f9c2a1b7d40/8e1f-IMG_2041.jpg","friends":"[\"nana@example.com\"]"}'
    ```
-   (`album_id` is My Uploads' id.) It answers the new `picture_id`. Say
-   it's on its way, once.
+   The photo is kept in your owner's `My Uploads` album, which the verb
+   finds itself: never make an album for photos from the chat. It answers
+   the new `picture_id`. Say it's on its way, once.
 
 **To one of your owner's own frames** ("put this on the living room
 frame"): upload it straight into a playlist that frame shows, one ask.
@@ -188,11 +187,10 @@ frame"): upload it straight into a playlist that frame shows, one ask.
    name and id in your notes, so next time it's no lookups.
 2. Upload into it:
    ```
-   keepcmd resource invoke <connection> upload_photo_to_playlist '{"summary":"Put the photo Sam just shared on the living room frame","photo":"chat-files/3f9c2a1b7d40/8e1f-IMG_2041.jpg","playlist_id":3456789,"uploads_album_id":123456}'
+   keepcmd resource invoke <connection> upload_photo_to_playlist '{"summary":"Put the photo Sam just shared on the living room frame","photo":"chat-files/3f9c2a1b7d40/8e1f-IMG_2041.jpg","playlist_id":3456789}'
    ```
-   (`uploads_album_id` is My Uploads' id.) It answers the new
-   `picture_id`. Say it's done, once: the frame shows it at its next
-   sync.
+   It answers the new `picture_id`. Say it's done, once: the frame shows
+   it at its next sync.
 
 A photo can be JPEG or PNG, up to 25 MB. Nixplay takes a HEIC upload
 (an iPhone's own format) and then silently drops it, so the upload verbs
@@ -204,6 +202,51 @@ video) can't go on a frame this way: say so.
 If your keep is too old for uploads, the upload verbs won't be there:
 say plainly you can't take a photo from the chat on this keep, and offer
 what you can (a photo already on Nixplay).
+
+## As someone else in the chat
+
+When someone other than your owner wants a photo on **their** people's
+frames ("send this to Bob's frame for me"), do it as them, on their own
+Nixplay account, from their phone: add `--for <their name>`. Never send it
+from your owner's account instead, unless your owner says so in the chat.
+
+Four verbs take `--for`: `list_friends`, `list_playlists`,
+`send_photo_to_friends` and `upload_photo_to_playlist`.
+
+**What to tell someone new to this**, in a line or two: post the photo here
+and say whose frame it's for; their phone asks for their own Nixplay
+sign-in the first time. The sign-in stays on their phone (you and your owner
+never see it), and there's nothing for them to install. Never ask for their
+password in the chat.
+
+1. **Who.** Their "Bob" is in their account, not your owner's. Look in your
+   notes for what **this person** calls whom; never use one person's Bob
+   for another. Not there: `list_playlists` with `--for` (a playlist shared
+   with them that carries the name), then `list_friends` with `--for`, and
+   match as in "Who is Grandma?". Write it in your notes under their name
+   ("Alex's Bob: friend bob@example.com"), so next time there's no lookup.
+   ```
+   keepcmd resource invoke <connection> list_friends '{}' --for Alex
+   ```
+2. **Send it**, with the photo's `chat-files/` path as you were given it.
+   Their phone uses its own copy, so it must be a photo from this chat:
+   ```
+   keepcmd resource invoke <connection> send_photo_to_friends '{"summary":"The beach photo, to Bob","photo":"chat-files/3f9c2a1b7d40/8e1f-IMG_2041.jpg","friends":"[\"bob@example.com\"]"}' --for Alex
+   ```
+   or `upload_photo_to_playlist` with the `playlist_id` of a playlist shared
+   with them. One photo a request.
+3. Each answers at once with `{"status":"pending",…}`: say "Alex, check
+   your phone." The outcome comes later as a new message: "done" (a
+   lookup's answer comes with it: carry on to the send), "declined",
+   "expired" (they can ask again), or "failed" with a code.
+
+- Only while answering that person's own message, in the chat they asked in.
+- `"unsupported"`: their phone can't do this yet. Ask them to update Loop
+  Cmd.
+- `sign_in_rejected`: their Nixplay password needs checking on their phone.
+  Tell them; don't retry.
+- `bad_args`: the photo isn't in this chat any more, or isn't a JPEG or
+  PNG up to 25 MB. Ask them to share it again.
 
 ## When things fail
 
