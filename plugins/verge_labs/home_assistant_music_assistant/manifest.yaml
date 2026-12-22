@@ -16,7 +16,7 @@ description: |
   whatever Music Assistant is connected to — Spotify, a local library,
   radio — is reachable through the same verbs, and playback lands on
   whatever speakers HA can drive.
-version: 1.1.1
+version: 1.1.2
 # The plugin verb contract's schema (D-539..D-545): every verb says its
 # label and what it returns, and its arguments are typed.
 manifest_schema: 7
@@ -286,9 +286,10 @@ verbs:
       Play something on a speaker. This is the verb the plugin exists for.
 
       `entity_id` must be a Music Assistant player (one with
-      `mass_player_type`). Home Assistant ignores any other entity
-      without an error, so a success here doesn't prove music started:
-      check with get_player a few seconds later.
+      `mass_player_type`). Any other entity is refused with
+      not_music_assistant_player: pick that speaker's Music Assistant
+      player from list_players instead. A success still doesn't prove
+      music started: check with get_player a few seconds later.
 
       `media_id` is either a NAME ("Big Thief", "Dragon New Warm Mountain",
       "brown eyed girl") or a `uri` from search. Music Assistant resolves
@@ -319,16 +320,32 @@ verbs:
       radio_mode: { type: boolean, required: false }
     output: json
     returns: []
-    http:
-      method: POST
-      url: "{{config.ha_url}}/api/services/music_assistant/play_media"
-      headers:
-        Authorization: "Bearer {{credentials.ha_token}}"
-        Content-Type: application/json
-      body: |
-        {"entity_id": "{{json_string(args.entity_id)}}", "media_id": "{{json_string(args.media_id)}}", "enqueue": "{{json_string(args.enqueue) || "play"}}", "radio_mode": {{args.radio_mode || "false"}}}
-      response:
-        success_status: [200]
+    errors: [unknown_entity, not_music_assistant_player]
+    steps:
+      # Home Assistant drops a music_assistant service call on any entity
+      # that isn't one of Music Assistant's players, answering 200: read
+      # the speaker first and refuse plainly instead.
+      - name: check
+        method: GET
+        url: "{{config.ha_url}}/api/states/{{args.entity_id}}"
+        headers:
+          Authorization: "Bearer {{credentials.ha_token}}"
+        response:
+          success_status: [200]
+          success: { body_regex: '"mass_player_type"' }
+          errors:
+            - { code: unknown_entity, status: 404 }
+            - { code: not_music_assistant_player, status: 200 }
+      - name: call
+        method: POST
+        url: "{{config.ha_url}}/api/services/music_assistant/play_media"
+        headers:
+          Authorization: "Bearer {{credentials.ha_token}}"
+          Content-Type: application/json
+        body: |
+          {"entity_id": "{{json_string(args.entity_id)}}", "media_id": "{{json_string(args.media_id)}}", "enqueue": "{{json_string(args.enqueue) || "play"}}", "radio_mode": {{args.radio_mode || "false"}}}
+        response:
+          success_status: [200]
 
   # ── Transport (write) ───────────────────────────────────────────────
 
@@ -575,16 +592,32 @@ verbs:
       auto_play: { type: boolean, required: false }
     output: json
     returns: []
-    http:
-      method: POST
-      url: "{{config.ha_url}}/api/services/music_assistant/transfer_queue"
-      headers:
-        Authorization: "Bearer {{credentials.ha_token}}"
-        Content-Type: application/json
-      body: |
-        {"entity_id": "{{json_string(args.entity_id)}}", "source_player": "{{json_string(args.source_player)}}", "auto_play": {{args.auto_play || "true"}}}
-      response:
-        success_status: [200]
+    errors: [unknown_entity, not_music_assistant_player]
+    steps:
+      # Home Assistant drops a music_assistant service call on any entity
+      # that isn't one of Music Assistant's players, answering 200: read
+      # the speaker first and refuse plainly instead.
+      - name: check
+        method: GET
+        url: "{{config.ha_url}}/api/states/{{args.entity_id}}"
+        headers:
+          Authorization: "Bearer {{credentials.ha_token}}"
+        response:
+          success_status: [200]
+          success: { body_regex: '"mass_player_type"' }
+          errors:
+            - { code: unknown_entity, status: 404 }
+            - { code: not_music_assistant_player, status: 200 }
+      - name: call
+        method: POST
+        url: "{{config.ha_url}}/api/services/music_assistant/transfer_queue"
+        headers:
+          Authorization: "Bearer {{credentials.ha_token}}"
+          Content-Type: application/json
+        body: |
+          {"entity_id": "{{json_string(args.entity_id)}}", "source_player": "{{json_string(args.source_player)}}", "auto_play": {{args.auto_play || "true"}}}
+        response:
+          success_status: [200]
 
   - name: join_players
     label: Group speakers
