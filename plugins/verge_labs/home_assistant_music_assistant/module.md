@@ -15,7 +15,8 @@ Invoke via `keepcmd resource invoke <connection> <verb> '<args-json>'`.
 Your connection is `home_assistant_music_assistant`, an add-on of the
 house's Home Assistant connection: it uses that connection's address and
 token. Its `list_entities` (`{"kind":"ha.media_player","area":"Kitchen"}`)
-finds speakers by room.
+finds speakers by room, but see *Music Assistant's own players* below:
+what it finds may not be a player this plugin can drive.
 
 ## Passing arguments
 
@@ -73,6 +74,20 @@ keepcmd resource invoke home_assistant_music_assistant get_player '{"entity_id":
 Match a room by `friendly_name`, case-insensitively. If nothing matches, say
 which speakers *do* exist rather than guessing at the closest one — starting
 music in the wrong room at 7am is a real cost.
+
+### Music Assistant's own players
+
+One speaker usually appears **more than once**: its own integration's entity
+(Sonos, Cast, AirPlay) and Music Assistant's player for it, often with a
+suffix (`media_player.kitchen_speaker` and `media_player.kitchen_2`). Music
+Assistant's players are the ones carrying `mass_player_type`. **Every verb
+here acts only on those.** Home Assistant ignores a call on the other entity
+**without an error**: `play_media` answers fine and nothing plays.
+
+So pick a player with `mass_player_type`, matching the room by its name; an
+entity found by area through `list_entities` is often the other copy. And
+after starting music, `get_player` a few seconds later: `state` should be
+`playing`. If it isn't, say so; don't announce music that isn't on.
 
 ### What's playing, and what's next
 
