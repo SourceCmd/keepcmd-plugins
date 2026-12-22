@@ -16,7 +16,7 @@ description: |
   whatever Music Assistant is connected to — Spotify, a local library,
   radio — is reachable through the same verbs, and playback lands on
   whatever speakers HA can drive.
-version: 1.1.0
+version: 1.1.1
 # The plugin verb contract's schema (D-539..D-545): every verb says its
 # label and what it returns, and its arguments are typed.
 manifest_schema: 7
@@ -59,6 +59,12 @@ verbs:
       those; Music Assistant's players appear among them alongside any
       other media players HA knows about.
 
+      Music Assistant's own players are the ones with
+      `mass_player_type`. This plugin's verbs act only on those: one
+      speaker often appears twice (its Sonos, Cast or AirPlay entity, and
+      Music Assistant's player for it), and a call on the other entity is
+      ignored by Home Assistant without an error.
+
       Each media player carries the fields the rest of this plugin needs:
       `entity_id`, `friendly_name`, `state` (playing / paused / idle /
       off), `volume_level` (0.0-1.0), `group_members`, and when something
@@ -80,6 +86,7 @@ verbs:
       - attributes.group_members
       - attributes.media_title
       - attributes.media_artist
+      - attributes.mass_player_type
     http:
       method: GET
       url: "{{config.ha_url}}/api/states"
@@ -97,8 +104,10 @@ verbs:
       `shuffle`, `repeat`, and `group_members` when it is grouped with
       other speakers.
 
-      This is the verb for "what's playing in the kitchen?" and the one to
-      read before changing volume.
+      This is the verb for "what's playing in the kitchen?", the one to
+      read before changing volume, and the one to confirm that music you
+      started is playing. Without `mass_player_type` the entity isn't
+      Music Assistant's, and this plugin's other verbs won't act on it.
     effect: read
     grant_categories: [read]
     args:
@@ -117,6 +126,7 @@ verbs:
       - attributes.shuffle
       - attributes.repeat
       - attributes.group_members
+      - attributes.mass_player_type
     errors: [unknown_entity]
     http:
       method: GET
@@ -274,6 +284,11 @@ verbs:
     label: Play music
     description: |
       Play something on a speaker. This is the verb the plugin exists for.
+
+      `entity_id` must be a Music Assistant player (one with
+      `mass_player_type`). Home Assistant ignores any other entity
+      without an error, so a success here doesn't prove music started:
+      check with get_player a few seconds later.
 
       `media_id` is either a NAME ("Big Thief", "Dragon New Warm Mountain",
       "brown eyed girl") or a `uri` from search. Music Assistant resolves
