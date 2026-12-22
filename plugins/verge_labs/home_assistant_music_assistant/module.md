@@ -80,9 +80,10 @@ music in the wrong room at 7am is a real cost.
 One speaker usually appears **more than once**: its own integration's entity
 (Sonos, Cast, AirPlay) and Music Assistant's player for it, often with a
 suffix (`media_player.kitchen_speaker` and `media_player.kitchen_2`). Music
-Assistant's players are the ones carrying `mass_player_type`. **Every verb
-here acts only on those.** Home Assistant ignores a call on the other entity
-**without an error**: `play_media` answers fine and nothing plays.
+Assistant's players are the ones carrying `mass_player_type`. **Music
+Assistant acts only on those.** `play_media` and `transfer_queue` refuse any
+other entity with `not_music_assistant_player`: when you see it, take that
+speaker's Music Assistant player from `list_players` and correct your notes.
 
 So pick a player with `mass_player_type`, matching the room by its name; an
 entity found by area through `list_entities` is often the other copy. And
