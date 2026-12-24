@@ -17,6 +17,11 @@ microphone** for a reply, with no wake word.
 keepcmd resource invoke home_assistant_announce announce '{"entity_id":"assist_satellite.kitchen","message":"The dishwasher has finished."}'
 ```
 
+`announce_in_voice` and `start_conversation_in_voice` do the same in the
+voice of an assistant (`agent_entity_id`, a `conversation.…` entity, such
+as your own); they need the Hearth Cmd integration on Home Assistant.
+Without it, use the plain two: they speak in the satellite's default voice.
+
 ## Not for answering someone who just spoke to you
 
 A voice message reaching you says how to reply (the `<hearth-voice>`
