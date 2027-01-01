@@ -523,6 +523,8 @@ class RealCatalog(unittest.TestCase):
                 want = "0.1.95"  # the first with photos on people's phones (D-584)
             elif slug.startswith("verge_labs/home_assistant"):
                 want = "0.1.82"  # the first Keep Cmd release with C6
+            elif slug == "verge_labs/google_drive":
+                want = "0.1.154"  # the first with schema 8 and Keep Cmd's Google app
             self.assertEqual(entry.get("min_daemon_version"), want, slug)
         # What can run on people's own phones, read before an install.
         phones = {slug: e["device_verbs"] for slug, e in index["plugins"].items() if "device_verbs" in e}
