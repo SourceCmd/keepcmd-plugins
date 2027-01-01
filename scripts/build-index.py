@@ -193,8 +193,11 @@ def validate_verbs(slug, manifest):
             if int(manifest.get("manifest_schema") or 0) < 4:
                 sys.exit("%s: verb %r uses steps:, which needs manifest_schema 4"
                          % (slug, name))
-            if not isinstance(steps, list) or not 2 <= len(steps) <= 6:
-                sys.exit("%s: verb %r needs 2 to 6 steps" % (slug, name))
+            # Schema 8 allows one step, for the step-only fields
+            # (save_response_to, paginate, expect).
+            fewest = 1 if int(manifest.get("manifest_schema") or 0) >= 8 else 2
+            if not isinstance(steps, list) or not fewest <= len(steps) <= 6:
+                sys.exit("%s: verb %r needs %d to 6 steps" % (slug, name, fewest))
             requests = steps
         elif http is not None:
             requests = [http]
