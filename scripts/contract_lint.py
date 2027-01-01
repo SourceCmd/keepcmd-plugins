@@ -14,7 +14,8 @@ phone) check the rest. A manifest these refuse is never published.
     outside a character class, and unable to match a host made of one
     ordinary label before a public suffix (`^[a-z0-9-]+\\.com$` refused).
   * Device verbs (§6, §7.2): a verb in device.verbs, or whose runs_on
-    includes device, is declarative, takes no file argument, has a label,
+    includes device, is declarative, takes no file argument before schema 8
+    (D-746: from 8 the Keep and the phone move files), has a label,
     and every request of it and of its confirm_with verb, and of the
     plugin's session, is https with no argument in its scheme, host or
     path; the plugin names hosts or hosts_pattern; runs_on is a list of
@@ -204,6 +205,9 @@ def refers_to_args(text):
 
 STEP_REF = r"\s*steps\.[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*\s*"
 PATH_ARG_TYPES = ("integer", "int", "enum")
+# From schema 8 an item (an id on the connection's given list, D-745) may
+# sit in a device url's path too: the phone checks it against its list.
+PATH_ARG_TYPES_8 = PATH_ARG_TYPES + ("item",)
 
 
 def literal_host(url):
@@ -243,9 +247,10 @@ def check_device_url(where, url, problems, args=None, schema=0, upload_hosts=())
             for e in re.findall(r"\{\{(.*?)\}\}", before_query(url), re.S):
                 for name in re.findall(r"\bargs\.([^\s,()|]*)", e):
                     spec = (args or {}).get(name)
-                    if not isinstance(spec, dict) or spec.get("type") not in PATH_ARG_TYPES:
-                        problems.append("%s: url has {{args.%s}} in its path; on a device only integer and "
-                                        "enum arguments may go there" % (where, name))
+                    allowed = PATH_ARG_TYPES_8 if schema >= 8 else PATH_ARG_TYPES
+                    if not isinstance(spec, dict) or spec.get("type") not in allowed:
+                        problems.append("%s: url has {{args.%s}} in its path; on a device only integer, "
+                                        "enum and item arguments may go there" % (where, name))
             return
         problems.append("%s: url has {{args.*}} in its scheme, host or path; arguments may go only "
                         "in query, form, JSON body and header values" % where)

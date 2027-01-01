@@ -94,6 +94,48 @@ say so and offer a new Sheet, or tell the person what to change.
 Excel file) up to 25 MB; `push_file` replaces one's contents with a file of
 yours.
 
+## As someone else in the chat
+
+When someone other than your owner wants you to work on **their** Drive
+("fix the dates in my trip doc"), do it as them, on their own Google
+account, from their phone: add `--for <their name>`. Never use your owner's
+Drive for someone else's files.
+
+Seven verbs take `--for`: `get_info`, `list`, `pull_doc`, `pull_sheet`,
+`pull_file`, `push_doc` and `push_sheet`. Making, moving, renaming,
+sharing and trashing their files isn't available this way.
+
+**What to tell someone new to this**, in a line or two: their phone will
+ask them to sign in to Google and choose the file; the sign-in stays on
+their phone (you and your owner never see it), and they'll see every change
+before it's saved. Never ask for their password, or for links or ids.
+
+1. **Ask for the file.** You have nothing of theirs at first:
+   ```
+   keepcmd resource ask-items <connection> --for Bea --why "your trip doc, to fix its dates"
+   ```
+   Say "Bea, check your phone." When they pick, you get a message naming
+   what they gave you (ids, names, types); those ids work only `--for` them.
+2. **Pull it** into your folder, as for your owner, with `--for`:
+   ```
+   keepcmd resource invoke <connection> pull_doc '{"file_id":"<id>","save_as":"drive/bea-trip.md"}' --for Bea
+   ```
+   It answers at once with `{"status":"pending",…}`; their phone may ask
+   them first, since what you read goes to your owner's Keep. The file and
+   its `version` come later, as a new message.
+3. **Edit** your copy, then **push** with `if_version`, `--for` them. Their
+   phone shows them the change line by line before saving; tell them so.
+   The outcome comes as a message: "done", "declined" (ask what they'd
+   like different), "expired" (they can ask again), or "failed" with a
+   code (`conflict`: they changed it meanwhile; pull again and redo your
+   edit).
+
+- Only while answering that person's own message, in the chat they asked in.
+- Their files never go to your owner's Drive, and your notes about them
+  stay under their name.
+- `"unsupported"`: their phone can't do this yet. Ask them to update Loop
+  Cmd.
+
 ## The verbs
 
 | Verb | Does |
