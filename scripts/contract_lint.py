@@ -49,6 +49,10 @@ RUNS_ON = ("keep", "device")
 # no type included.
 KNOWN_ARG_TYPES = ("", "string", "integer", "int", "number", "float", "boolean", "bool",
                    "date", "time", "datetime", "enum", "summary", "file")
+# Schema 8's (D-739, D-740): an id on the connection's given-items list,
+# and a path in the agent's folder a response is saved to. Keep only: the
+# Keep refuses them on device verbs.
+SCHEMA8_ARG_TYPES = ("item", "save_path")
 
 LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
 DNS_NAME_RE = re.compile(r"^%s(?:\.%s)+$" % (LABEL, LABEL))
@@ -393,7 +397,8 @@ def lint(manifest):
             for arg, spec in sorted(args.items() if isinstance(args, dict) else []):
                 t = spec.get("type") if isinstance(spec, dict) else None
                 t = "" if t is None else str(t)
-                if t not in KNOWN_ARG_TYPES and t.lower() not in FORBIDDEN_ARG_TYPES:
+                known = KNOWN_ARG_TYPES + (SCHEMA8_ARG_TYPES if schema >= 8 else ())
+                if t not in known and t.lower() not in FORBIDDEN_ARG_TYPES:
                     problems.append("verb %r arg %r: type %r is not a type the contract knows" % (name, arg, t))
                 if arg == "summary" and t != "summary":
                     problems.append("verb %r arg 'summary' must be type: summary" % name)
