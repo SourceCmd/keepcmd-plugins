@@ -524,11 +524,13 @@ class RealCatalog(unittest.TestCase):
             elif slug.startswith("verge_labs/home_assistant"):
                 want = "0.1.82"  # the first Keep Cmd release with C6
             elif slug == "verge_labs/google_drive":
-                want = "0.1.154"  # the first with schema 8 and Keep Cmd's Google app
+                want = "0.1.155"  # the first whose device runs carry files and given items
             self.assertEqual(entry.get("min_daemon_version"), want, slug)
         # What can run on people's own phones, read before an install.
         phones = {slug: e["device_verbs"] for slug, e in index["plugins"].items() if "device_verbs" in e}
-        self.assertEqual(sorted(phones), ["verge_labs/club_automation", "verge_labs/nixplay"])
+        self.assertEqual(sorted(phones), ["verge_labs/club_automation", "verge_labs/google_drive", "verge_labs/nixplay"])
+        self.assertEqual(sorted(phones["verge_labs/google_drive"]),
+                         ["get_info", "list", "pull_doc", "pull_file", "pull_sheet", "push_doc", "push_sheet"])
         self.assertEqual(phones["verge_labs/nixplay"],
                          ["list_friends", "list_playlists", "upload_photo_to_playlist", "send_photo_to_friends"])
         self.assertTrue(index["modules"])

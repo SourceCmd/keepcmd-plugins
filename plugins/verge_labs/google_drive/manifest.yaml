@@ -9,12 +9,14 @@ description: |
   approve at Google; the keep holds the sign-in, and your agents never see
   it. Google only lets Keep Cmd reach files you pick in Loop (Give files…)
   or files its agents created, never the rest of your Drive.
-version: 1.0.0
+version: 1.1.0
 manifest_schema: 8
 # Keep Cmd 0.1.154 is the first release that reads manifest_schema 8 (given
 # items, files in the agent's folder) and signs in to Google with its own
-# app (D-738..D-740). An older Keep refuses the plugin plainly.
-min_daemon_version: "0.1.154"
+# app (D-738..D-740); 0.1.155 is the first whose device runs carry files,
+# given items and diff reviews (D-744..D-748). An older Keep refuses the
+# plugin plainly and keeps the version it has.
+min_daemon_version: "0.1.155"
 auth_scheme: oauth2_user
 
 # Every request goes to Google's Drive API, uploads included.
@@ -68,6 +70,7 @@ verbs:
 
   - name: get_info
     label: See a file's details
+    runs_on: [keep, device]
     description: |
       A file's or folder's details: id, name, mimeType (a Doc is
       application/vnd.google-apps.document, a Sheet …spreadsheet, Slides
@@ -87,6 +90,7 @@ verbs:
 
   - name: list
     label: See what's in a folder
+    runs_on: [keep, device]
     description: |
       The files in a folder that this connection can reach (what was given
       to you and what you made there): id, name, mimeType, version,
@@ -107,6 +111,7 @@ verbs:
 
   - name: pull_doc
     label: Copy a Google Doc into your folder as Markdown
+    runs_on: [keep, device]
     description: |
       Writes the Doc to save_as in your folder as Markdown, and answers its
       details; keep its version for push_doc's if_version. Headings, lists,
@@ -132,6 +137,7 @@ verbs:
 
   - name: pull_sheet
     label: Copy a Google Sheet into your folder as CSV
+    runs_on: [keep, device]
     description: |
       Writes the Sheet's first tab to save_as in your folder as CSV (values,
       not formulas), and answers its details; keep its version for
@@ -175,6 +181,7 @@ verbs:
 
   - name: pull_file
     label: Copy a file into your folder
+    runs_on: [keep, device]
     description: |
       Writes a file that isn't a Google Doc, Sheet or Slides (a PDF, an
       image, a Word or Excel file…) to save_as in your folder as it is, up
@@ -201,6 +208,8 @@ verbs:
 
   - name: push_doc
     label: Save Markdown back into a Google Doc
+    runs_on: [keep, device]
+    review: { diff: from, current: pull_doc }
     description: |
       Replaces the Doc's content with the Markdown file from (a path in your
       folder). Give if_version, the version pull_doc answered: if the Doc
@@ -232,6 +241,8 @@ verbs:
 
   - name: push_sheet
     label: Save CSV back into a Google Sheet
+    runs_on: [keep, device]
+    review: { diff: from, current: pull_sheet }
     description: |
       Replaces the Sheet's content with the CSV file from (a path in your
       folder): one tab, values only. Give if_version, the version
